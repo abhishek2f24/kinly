@@ -1,0 +1,399 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+
+import 'theme.dart';
+
+class PremiumScaffold extends StatelessWidget {
+  const PremiumScaffold({
+    super.key,
+    required this.child,
+    this.appBar,
+    this.bottomNavigationBar,
+    this.floatingActionButton,
+    this.background,
+    this.extendBody = false,
+  });
+
+  final PreferredSizeWidget? appBar;
+  final Widget child;
+  final Widget? bottomNavigationBar;
+  final Widget? floatingActionButton;
+  final Widget? background;
+  final bool extendBody;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      extendBody: extendBody,
+      backgroundColor: Colors.white,
+      appBar: appBar,
+      floatingActionButton: floatingActionButton,
+      bottomNavigationBar: bottomNavigationBar,
+      body: Stack(
+        children: [
+          const Positioned.fill(child: _AmbientBackground()),
+          if (background != null) Positioned.fill(child: background!),
+          Positioned.fill(child: child),
+        ],
+      ),
+    );
+  }
+}
+
+class PremiumActionButton extends StatelessWidget {
+  const PremiumActionButton({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    this.icon,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = FilledButton.icon(
+      onPressed: onPressed,
+      icon: icon == null ? const SizedBox.shrink() : Icon(icon, size: 18),
+      label: Text(label),
+    );
+    return SizedBox(
+          width: double.infinity,
+          child: icon == null
+              ? FilledButton(onPressed: onPressed, child: Text(label))
+              : button,
+        )
+        .animate(target: onPressed == null ? 0 : 1)
+        .scale(
+          begin: const Offset(0.98, 0.98),
+          end: const Offset(1, 1),
+          duration: 220.ms,
+          curve: Curves.easeOutCubic,
+        );
+  }
+}
+
+class PremiumSectionTitle extends StatelessWidget {
+  const PremiumSectionTitle({
+    super.key,
+    required this.title,
+    this.action,
+    this.subtitle,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.titleLarge),
+              if (subtitle != null) ...[
+                const SizedBox(height: 4),
+                Text(subtitle!, style: Theme.of(context).textTheme.bodySmall),
+              ],
+            ],
+          ),
+        ),
+        if (action != null) ...[action!],
+      ],
+    );
+  }
+}
+
+class PremiumListCard extends StatelessWidget {
+  const PremiumListCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: kinlyLine),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0F0D1E18),
+            blurRadius: 20,
+            offset: Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Padding(padding: padding, child: child),
+    );
+  }
+}
+
+class EmptyStatePanel extends StatelessWidget {
+  const EmptyStatePanel({
+    super.key,
+    required this.title,
+    required this.body,
+    required this.icon,
+    this.action,
+  });
+
+  final String title;
+  final String body;
+  final IconData icon;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child:
+            Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 92,
+                      height: 92,
+                      decoration: BoxDecoration(
+                        color: kinlyMist,
+                        borderRadius: BorderRadius.circular(32),
+                      ),
+                      child: Icon(icon, size: 40, color: kinlyGreenDeep),
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      title,
+                      style: Theme.of(context).textTheme.headlineSmall,
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      body,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodyMedium?.copyWith(color: kinlyMuted),
+                    ),
+                    if (action != null) ...[
+                      const SizedBox(height: 20),
+                      action!,
+                    ],
+                  ],
+                )
+                .animate()
+                .fadeIn(duration: 260.ms)
+                .slideY(begin: 0.04, end: 0, curve: Curves.easeOutCubic),
+      ),
+    );
+  }
+}
+
+class KinlyHeroArt extends StatelessWidget {
+  const KinlyHeroArt({
+    super.key,
+    this.compact = false,
+    this.showEnvelope = false,
+  });
+
+  final bool compact;
+  final bool showEnvelope;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = compact ? 170.0 : 230.0;
+    return SizedBox(
+          width: size,
+          height: size,
+          child: Image.asset(
+            'assets/branding/logo_kinly_hero.webp',
+            fit: BoxFit.contain,
+          ),
+        )
+        .animate()
+        .fadeIn(duration: 400.ms)
+        .scale(
+          begin: const Offset(0.92, 0.92),
+          curve: Curves.easeOutBack,
+          duration: 450.ms,
+        );
+  }
+}
+
+class PremiumPageTitle extends StatelessWidget {
+  const PremiumPageTitle({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.headlineLarge),
+              if (subtitle != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  subtitle!,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyMedium?.copyWith(color: kinlyMuted),
+                ),
+              ],
+            ],
+          ),
+        ),
+        if (trailing != null) ...[trailing!],
+      ],
+    );
+  }
+}
+
+class PremiumIconLabel extends StatelessWidget {
+  const PremiumIconLabel({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final iconColor = color ?? kinlyGreenDeep;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 16, color: iconColor),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: kinlyMuted),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class PremiumSheetScaffold extends StatelessWidget {
+  const PremiumSheetScaffold({
+    super.key,
+    required this.child,
+    this.title,
+    this.bottomAction,
+  });
+
+  final String? title;
+  final Widget child;
+  final Widget? bottomAction;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 42,
+              height: 4,
+              decoration: BoxDecoration(
+                color: kinlyLine,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+            if (title != null) ...[
+              const SizedBox(height: 16),
+              Text(title!, style: Theme.of(context).textTheme.titleLarge),
+            ],
+            Expanded(child: child),
+            if (bottomAction != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                child: bottomAction!,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AmbientBackground extends StatelessWidget {
+  const _AmbientBackground();
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFFFFFFFF), Color(0xFFF7FCF9)],
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            top: -40,
+            right: -40,
+            child: Container(
+              width: 180,
+              height: 180,
+              decoration: BoxDecoration(
+                color: kinlyGreen.withValues(alpha: 0.08),
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+          Positioned(
+            top: 180,
+            left: -50,
+            child: Container(
+              width: 140,
+              height: 140,
+              decoration: BoxDecoration(
+                color: const Color(0xFFDBF7EA),
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

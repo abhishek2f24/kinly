@@ -1,0 +1,614 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
+
+import '../../../core/premium_widgets.dart';
+import '../../../core/theme.dart';
+import '../../activity/presentation/activity_providers.dart';
+import '../../bills/domain/bill.dart';
+import '../../bills/presentation/bills_providers.dart';
+import '../../calendar/presentation/calendar_providers.dart';
+import '../../expenses/presentation/expenses_providers.dart';
+import '../../family/presentation/family_providers.dart';
+import '../../moments/domain/moment.dart';
+import '../../moments/presentation/moments_providers.dart';
+import '../../moments/presentation/moments_screen.dart' show momentCountdownLabel;
+import '../../monetization/presentation/banner_ad_widget.dart';
+import '../../shopping/presentation/shopping_providers.dart';
+import '../../tasks/presentation/tasks_providers.dart';
+import '../../whiteboard/domain/whiteboard_stroke.dart';
+import '../../whiteboard/presentation/whiteboard_providers.dart';
+
+class DashboardScreen extends ConsumerWidget {
+  const DashboardScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final membership = ref.watch(myMembershipProvider).valueOrNull;
+    final incompleteTasks = ref.watch(incompleteTasksTodayProvider);
+    final upcomingEvents = ref.watch(upcomingEventsProvider);
+    final unpurchasedItems = ref.watch(unpurchasedShoppingItemsProvider);
+    final expenses = ref.watch(expensesStreamProvider).valueOrNull ?? [];
+    final recentActivity =
+        ref.watch(recentActivityStreamProvider).valueOrNull ?? [];
+    final whiteboardStrokes =
+        ref.watch(whiteboardStrokesStreamProvider).valueOrNull ?? [];
+    final nextMoment = ref.watch(nextMomentProvider);
+    final soonBills = ref.watch(soonBillsProvider);
+
+    final todayDate = DateFormat('EEEE, d MMM').format(DateTime.now());
+    final todaySpend = expenses.fold<double>(0, (sum, e) => sum + e.amount);
+
+    return PremiumScaffold(
+      appBar: AppBar(
+        title: const Text('Today'),
+        actions: [
+          IconButton(
+            onPressed: () => context.push('/search'),
+            icon: const Icon(PhosphorIconsRegular.magnifyingGlass),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+          children: [
+            PremiumPageTitle(
+              title: 'A calm view of the day',
+              subtitle: todayDate,
+              trailing: membership == null
+                  ? null
+                  : Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: kinlyMist,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Text(
+                        membership.displayName,
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                    ),
+            ),
+            const SizedBox(height: 18),
+            _AgendaBlock(
+              title: 'Today’s agenda',
+              emptyTitle: 'Your day is open',
+              emptyBody:
+                  'No plans yet. Add an event or task and the day will start taking shape.',
+              footer: TextButton(
+                onPressed: () => context.push('/tasks'),
+                child: const Text('Open tasks'),
+              ),
+              children: [
+                ...upcomingEvents
+                    .take(3)
+                    .map(
+                      (event) => _AgendaRow(
+                        icon: PhosphorIconsRegular.calendarCheck,
+                        title: event.title,
+                        subtitle: [
+                          DateFormat.yMMMd().format(event.date),
+                          if (event.time != null) event.time!,
+                        ].join(' • '),
+                        onTap: () => context.go('/calendar'),
+                      ),
+                    ),
+                ...incompleteTasks
+                    .take(3)
+                    .map(
+                      (task) => _AgendaRow(
+                        icon: PhosphorIconsRegular.checkSquareOffset,
+                        title: task.title,
+                        subtitle: task.notes?.isNotEmpty == true
+                            ? task.notes!
+                            : (task.dueDate == null
+                                  ? 'No due date'
+                                  : 'Due ${DateFormat.MMMd().format(task.dueDate!)}'),
+                        onTap: () => context.push('/tasks'),
+                      ),
+                    ),
+              ],
+            ).animate().fadeIn(duration: 260.ms).slideY(begin: 0.04, end: 0),
+            const SizedBox(height: 18),
+            Row(
+              children: [
+                Expanded(
+                  child: _MiniPanel(
+                    title: 'Shopping',
+                    value: '${unpurchasedItems.length}',
+                    subtitle: unpurchasedItems.isEmpty
+                        ? 'Nothing urgent'
+                        : '${unpurchasedItems.first.name} first',
+                    icon: PhosphorIconsRegular.shoppingBagOpen,
+                    onTap: () => context.push('/shopping'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _MiniPanel(
+                    title: 'Spend',
+                    value: '₹${todaySpend.toStringAsFixed(0)}',
+                    subtitle: expenses.isEmpty
+                        ? 'No family expenses yet'
+                        : 'Shared this period',
+                    icon: PhosphorIconsRegular.receipt,
+                    onTap: () => context.push('/expenses'),
+                  ),
+                ),
+              ],
+            ),
+            if (whiteboardStrokes.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              _WhiteboardPreviewCard(strokes: whiteboardStrokes),
+            ],
+            if (nextMoment != null) ...[
+              const SizedBox(height: 18),
+              _MomentTeaserCard(moment: nextMoment),
+            ],
+            if (soonBills.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              _BillsTeaserCard(bills: soonBills),
+            ],
+            const SizedBox(height: 18),
+            PremiumListCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  PremiumSectionTitle(
+                    title: 'Recent activity',
+                    action: TextButton(
+                      onPressed: () => context.go('/activity-tab'),
+                      child: const Text('See all'),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  if (recentActivity.isEmpty)
+                    const Text('Changes from your family will appear here.')
+                  else
+                    ...recentActivity
+                        .take(4)
+                        .map(
+                          (entry) => Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: _FeedRow(
+                              title: entry.summary,
+                              subtitle: DateFormat.MMMd().add_jm().format(
+                                entry.createdAt,
+                              ),
+                            ),
+                          ),
+                        ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            const Center(child: KinlyBannerAd()),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AgendaBlock extends StatelessWidget {
+  const _AgendaBlock({
+    required this.title,
+    required this.emptyTitle,
+    required this.emptyBody,
+    required this.children,
+    this.footer,
+  });
+
+  final String title;
+  final String emptyTitle;
+  final String emptyBody;
+  final List<Widget> children;
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final visibleChildren = children
+        .where((child) => child != const SizedBox.shrink())
+        .toList();
+    return PremiumListCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          PremiumSectionTitle(title: title),
+          const SizedBox(height: 12),
+          if (visibleChildren.isEmpty)
+            EmptyStatePanel(
+              title: emptyTitle,
+              body: emptyBody,
+              icon: PhosphorIconsRegular.sparkle,
+            )
+          else
+            ...visibleChildren,
+          if (footer != null) ...[
+            const SizedBox(height: 8),
+            Align(alignment: Alignment.centerRight, child: footer!),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _AgendaRow extends StatelessWidget {
+  const _AgendaRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: kinlyMist,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(icon, size: 20, color: kinlyGreenDeep),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: Theme.of(context).textTheme.titleMedium),
+                  const SizedBox(height: 3),
+                  Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Icon(
+              PhosphorIconsRegular.arrowRight,
+              color: kinlyMuted,
+              size: 18,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniPanel extends StatelessWidget {
+  const _MiniPanel({
+    required this.title,
+    required this.value,
+    required this.subtitle,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String title;
+  final String value;
+  final String subtitle;
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return PremiumListCard(
+      padding: const EdgeInsets.all(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: kinlyMist,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(icon, color: kinlyGreenDeep),
+            ),
+            const SizedBox(height: 18),
+            Text(title, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 4),
+            Text(value, style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 6),
+            Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MomentTeaserCard extends StatelessWidget {
+  const _MomentTeaserCard({required this.moment});
+
+  final Moment moment;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = momentCountdownLabel(moment, DateTime.now());
+    return PremiumListCard(
+      padding: const EdgeInsets.all(16),
+      child: InkWell(
+        onTap: () => context.push('/moments'),
+        borderRadius: BorderRadius.circular(20),
+        child: Row(
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: kinlyMist,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Text(moment.icon, style: const TextStyle(fontSize: 26)),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    moment.title,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    label,
+                    style: Theme.of(
+                      context,
+                    ).textTheme.bodySmall?.copyWith(color: kinlyGreenDeep),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(PhosphorIconsRegular.arrowRight, color: kinlyMuted),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _BillsTeaserCard extends StatelessWidget {
+  const _BillsTeaserCard({required this.bills});
+
+  final List<Bill> bills;
+
+  String _dueLabel(Bill bill) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final due = DateTime(bill.dueDate.year, bill.dueDate.month, bill.dueDate.day);
+    final diff = due.difference(today).inDays;
+    if (diff < 0) return '${-diff}d overdue';
+    if (diff == 0) return 'Due today';
+    return 'Due in ${diff}d';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PremiumListCard(
+      padding: const EdgeInsets.all(16),
+      child: InkWell(
+        onTap: () => context.push('/bills'),
+        borderRadius: BorderRadius.circular(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            PremiumSectionTitle(
+              title: 'Bills due soon',
+              action: const Icon(
+                PhosphorIconsRegular.arrowRight,
+                color: kinlyMuted,
+              ),
+            ),
+            const SizedBox(height: 10),
+            ...bills.map(
+              (bill) => Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        bill.title,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ),
+                    Text(
+                      _dueLabel(bill),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall?.copyWith(color: kinlyGreenDeep),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WhiteboardPreviewCard extends StatelessWidget {
+  const _WhiteboardPreviewCard({required this.strokes});
+
+  final List<WhiteboardStroke> strokes;
+
+  @override
+  Widget build(BuildContext context) {
+    return PremiumListCard(
+      padding: const EdgeInsets.all(16),
+      child: InkWell(
+        onTap: () => context.push('/whiteboard'),
+        borderRadius: BorderRadius.circular(20),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Container(
+                width: 64,
+                height: 64,
+                color: kinlyMist,
+                child: CustomPaint(
+                  painter: _WhiteboardThumbnailPainter(strokes),
+                ),
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Family whiteboard',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    'Someone left a drawing for you',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            const Icon(PhosphorIconsRegular.arrowRight, color: kinlyMuted),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _WhiteboardThumbnailPainter extends CustomPainter {
+  _WhiteboardThumbnailPainter(this.strokes);
+
+  final List<WhiteboardStroke> strokes;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // The saved strokes use canvas coordinates from the full whiteboard
+    // screen, which is much larger than this thumbnail. Normalize points
+    // into the bounding box of all strokes so the mini render stays legible.
+    final allPoints = strokes.expand((s) => s.points).toList();
+    if (allPoints.isEmpty) return;
+
+    var minX = allPoints.first[0];
+    var maxX = allPoints.first[0];
+    var minY = allPoints.first[1];
+    var maxY = allPoints.first[1];
+    for (final p in allPoints) {
+      if (p[0] < minX) minX = p[0];
+      if (p[0] > maxX) maxX = p[0];
+      if (p[1] < minY) minY = p[1];
+      if (p[1] > maxY) maxY = p[1];
+    }
+    final spanX = (maxX - minX).clamp(1, double.infinity);
+    final spanY = (maxY - minY).clamp(1, double.infinity);
+    final scale = (size.width / spanX < size.height / spanY)
+        ? size.width / spanX
+        : size.height / spanY;
+
+    Offset map(List<double> p) => Offset(
+      (p[0] - minX) * scale,
+      (p[1] - minY) * scale,
+    );
+
+    for (final stroke in strokes) {
+      if (stroke.points.isEmpty) continue;
+      final paint = Paint()
+        ..color = _colorFromHex(stroke.color)
+        ..strokeWidth = 1.4
+        ..strokeCap = StrokeCap.round
+        ..style = PaintingStyle.stroke;
+
+      if (stroke.points.length == 1) {
+        canvas.drawCircle(map(stroke.points.first), 1, paint);
+        continue;
+      }
+
+      final path = Path()..moveTo(
+        map(stroke.points.first).dx,
+        map(stroke.points.first).dy,
+      );
+      for (final point in stroke.points.skip(1)) {
+        final offset = map(point);
+        path.lineTo(offset.dx, offset.dy);
+      }
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _WhiteboardThumbnailPainter oldDelegate) =>
+      true;
+}
+
+Color _colorFromHex(String hex) {
+  final value = hex.replaceFirst('#', '');
+  return Color(int.parse('FF$value', radix: 16));
+}
+
+class _FeedRow extends StatelessWidget {
+  const _FeedRow({required this.title, required this.subtitle});
+
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 10,
+          height: 10,
+          margin: const EdgeInsets.only(top: 6),
+          decoration: const BoxDecoration(
+            color: kinlyGreen,
+            shape: BoxShape.circle,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.bodyMedium),
+              const SizedBox(height: 2),
+              Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
