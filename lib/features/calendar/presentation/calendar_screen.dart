@@ -5,7 +5,6 @@ import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:table_calendar/table_calendar.dart';
 
-import '../../../core/member_avatar.dart';
 import '../../../core/premium_widgets.dart';
 import '../../../core/theme.dart';
 import '../../../core/undo_dismissible.dart';
@@ -28,18 +27,7 @@ class CalendarScreen extends ConsumerStatefulWidget {
 class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   DateTime _focusedDay = _dateOnly(DateTime.now());
   DateTime _selectedDay = _dateOnly(DateTime.now());
-  final Set<String> _filterMemberIds = {};
   final Set<String> _pendingDeleteIds = {};
-
-  List<CalendarEvent> _applyMemberFilter(List<CalendarEvent> events) {
-    var filtered = events.where((e) => !_pendingDeleteIds.contains(e.id));
-    if (_filterMemberIds.isNotEmpty) {
-      filtered = filtered.where(
-        (e) => e.memberIds.any(_filterMemberIds.contains),
-      );
-    }
-    return filtered.toList();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +39,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     return PremiumScaffold(
       child: eventsAsync.when(
         data: (allEvents) {
-          final events = _applyMemberFilter(allEvents);
+          final events = allEvents
+              .where((e) => !_pendingDeleteIds.contains(e.id))
+              .toList();
           List<CalendarEvent> eventsForDay(DateTime day) =>
               events.where((e) => eventOccursOn(e, day)).toList();
 
@@ -109,7 +99,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     children: [
                       Expanded(
                         child: Text(
-                          'Family Hub',
+                          'Kinly',
                           style: Theme.of(context).textTheme.displayMedium,
                         ),
                       ),
@@ -197,21 +187,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     }),
                   ),
                 ),
-                if (members.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                    child: _MemberFilterRail(
-                      members: members,
-                      selectedIds: _filterMemberIds,
-                      onToggle: (id) => setState(() {
-                        if (_filterMemberIds.contains(id)) {
-                          _filterMemberIds.remove(id);
-                        } else {
-                          _filterMemberIds.add(id);
-                        }
-                      }),
-                    ),
-                  ),
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(20, 16, 20, 110),
@@ -375,60 +350,6 @@ class _WeekStrip extends StatelessWidget {
             ),
           );
         }).toList(),
-      ),
-    );
-  }
-}
-
-class _MemberFilterRail extends StatelessWidget {
-  const _MemberFilterRail({
-    required this.members,
-    required this.selectedIds,
-    required this.onToggle,
-  });
-
-  final List<FamilyMember> members;
-  final Set<String> selectedIds;
-  final void Function(String memberId) onToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 50,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemBuilder: (context, index) {
-          final member = members[index];
-          final selected = selectedIds.contains(member.id);
-          return GestureDetector(
-            onTap: () => onToggle(member.id),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOutCubic,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: selected ? kinlyMist : Colors.white,
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: selected ? colorFromHex(member.color) : kinlyLine,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  MemberAvatar(member: member, radius: 9),
-                  const SizedBox(width: 8),
-                  Text(
-                    member.displayName,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemCount: members.length,
       ),
     );
   }

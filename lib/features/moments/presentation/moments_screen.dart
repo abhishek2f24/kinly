@@ -117,7 +117,15 @@ String _dateOnlyString(DateTime date) {
 /// Renders a human-readable countdown/elapsed label for [moment] relative
 /// to [now], e.g. "in 5mo 22d 3h" or "3d ago". Shared by the grid card and
 /// the dashboard teaser.
+bool momentIsToday(Moment moment, DateTime now) {
+  final target = nextOccurrence(moment.targetDate, moment.recurring, now);
+  return target.year == now.year &&
+      target.month == now.month &&
+      target.day == now.day;
+}
+
 String momentCountdownLabel(Moment moment, DateTime now) {
+  if (momentIsToday(moment, now)) return "It's today!";
   final target = nextOccurrence(moment.targetDate, moment.recurring, now);
   final countdown = _computeCountdown(now, target);
 
@@ -255,11 +263,35 @@ class _MomentCard extends ConsumerWidget {
   final VoidCallback onSwipeDelete;
   final VoidCallback onUndoDelete;
 
+  Future<void> _confirmDelete(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete moment?'),
+        content: Text('"${moment.title}" will be removed for everyone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    onSwipeDelete();
+    await ref.read(momentsRepositoryProvider).deleteMoment(moment.id);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = DateTime.now();
     final target = nextOccurrence(moment.targetDate, moment.recurring, now);
     final countdown = _computeCountdown(now, target);
+    final isToday = momentIsToday(moment, now);
 
     return UndoDismissible(
       dismissibleKey: ValueKey(moment.id),
@@ -277,6 +309,7 @@ class _MomentCard extends ConsumerWidget {
               builder: (_) => MomentDetailScreen(moment: moment),
             ),
           ),
+          onLongPress: () => _confirmDelete(context, ref),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -289,7 +322,14 @@ class _MomentCard extends ConsumerWidget {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const Spacer(),
-              if (countdown.isPast && !moment.recurring)
+              if (isToday)
+                Text(
+                  "It's today! 🎉",
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleMedium?.copyWith(color: kinlyGreenDeep),
+                )
+              else if (countdown.isPast && !moment.recurring)
                 Text(
                   momentCountdownLabel(moment, now),
                   style: Theme.of(
