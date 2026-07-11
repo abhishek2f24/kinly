@@ -2,7 +2,7 @@ name: kinly
 description: "Kinly: Family Planner & Calendar - shared calendar, tasks, shopping lists, and expense splitting for families."
 publish_to: 'none'
 
-version: 0.0.2+2
+version: 0.0.3+3
 
 environment:
   sdk: ^3.11.3
