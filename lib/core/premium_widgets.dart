@@ -11,6 +11,7 @@ class PremiumScaffold extends StatelessWidget {
     this.appBar,
     this.bottomNavigationBar,
     this.floatingActionButton,
+    this.floatingActionButtonLocation,
     this.background,
     this.extendBody = false,
   });
@@ -19,6 +20,7 @@ class PremiumScaffold extends StatelessWidget {
   final Widget child;
   final Widget? bottomNavigationBar;
   final Widget? floatingActionButton;
+  final FloatingActionButtonLocation? floatingActionButtonLocation;
   final Widget? background;
   final bool extendBody;
 
@@ -29,6 +31,7 @@ class PremiumScaffold extends StatelessWidget {
       backgroundColor: kinlyCream,
       appBar: appBar,
       floatingActionButton: floatingActionButton,
+      floatingActionButtonLocation: floatingActionButtonLocation,
       bottomNavigationBar: bottomNavigationBar,
       body: Stack(
         children: [

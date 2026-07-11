@@ -90,6 +90,7 @@ class _TaskFormSheetState extends ConsumerState<TaskFormSheet> {
               : _notesController.text.trim(),
           isComplete: false,
           createdAt: DateTime.now(),
+          createdBy: myMembership?.id,
         );
         await repo.createTask(task);
         if (myMembership != null) {

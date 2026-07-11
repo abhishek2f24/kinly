@@ -66,20 +66,31 @@ class _AppShellState extends ConsumerState<AppShell> {
       },
       child: PremiumScaffold(
         extendBody: true,
+        floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+        floatingActionButton: Padding(
+          padding: const EdgeInsets.only(bottom: 84),
+          child: FloatingActionButton(
+            backgroundColor: kinlyInk,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            onPressed: membership == null
+                ? null
+                : () => showQuickAddSheet(
+                    context,
+                    ref,
+                    familyId: membership.familyId,
+                    members: members,
+                  ),
+            child: const Icon(PhosphorIconsBold.plus, color: Colors.white),
+          ),
+        ),
         bottomNavigationBar: _PremiumBottomBar(
           currentIndex: widget.navigationShell.currentIndex,
           onSelect: (index) => widget.navigationShell.goBranch(
             index,
             initialLocation: index == widget.navigationShell.currentIndex,
           ),
-          onAdd: membership == null
-              ? null
-              : () => showQuickAddSheet(
-                  context,
-                  ref,
-                  familyId: membership.familyId,
-                  members: members,
-                ),
         ),
         child: widget.navigationShell,
       ),
@@ -165,15 +176,10 @@ Future<void> showQuickAddSheet(
 }
 
 class _PremiumBottomBar extends StatelessWidget {
-  const _PremiumBottomBar({
-    required this.currentIndex,
-    required this.onSelect,
-    required this.onAdd,
-  });
+  const _PremiumBottomBar({required this.currentIndex, required this.onSelect});
 
   final int currentIndex;
   final void Function(int index) onSelect;
-  final VoidCallback? onAdd;
 
   @override
   Widget build(BuildContext context) {
@@ -181,69 +187,17 @@ class _PremiumBottomBar extends StatelessWidget {
       top: false,
       minimum: const EdgeInsets.fromLTRB(12, 0, 12, 12),
       child: FrostedPanel(
-        borderRadius: 30,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        borderRadius: 26,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
         child: Row(
           children: [
-            _NavTab(
-              label: AppShell._tabs[0].label,
-              icon: AppShell._tabs[0].icon,
-              selected: currentIndex == 0,
-              onTap: () => onSelect(0),
-            ),
-            _NavTab(
-              label: AppShell._tabs[1].label,
-              icon: AppShell._tabs[1].icon,
-              selected: currentIndex == 1,
-              onTap: () => onSelect(1),
-            ),
-            Expanded(
-              child: SizedBox(
-                height: 62,
-                child: Center(
-                  child: GestureDetector(
-                    onTap: onAdd,
-                    child: AnimatedScale(
-                      duration: 220.ms,
-                      curve: Curves.easeOutBack,
-                      scale: onAdd == null ? 0.95 : 1,
-                      child: Container(
-                        width: 62,
-                        height: 62,
-                        decoration: BoxDecoration(
-                          color: kinlyInk,
-                          borderRadius: BorderRadius.circular(22),
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Color(0x2215211E),
-                              blurRadius: 22,
-                              offset: Offset(0, 12),
-                            ),
-                          ],
-                        ),
-                        child: const Icon(
-                          PhosphorIconsBold.plus,
-                          color: Colors.white,
-                          size: 24,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+            for (var i = 0; i < AppShell._tabs.length; i++)
+              _NavTab(
+                label: AppShell._tabs[i].label,
+                icon: AppShell._tabs[i].icon,
+                selected: currentIndex == i,
+                onTap: () => onSelect(i),
               ),
-            ),
-            _NavTab(
-              label: AppShell._tabs[2].label,
-              icon: AppShell._tabs[2].icon,
-              selected: currentIndex == 2,
-              onTap: () => onSelect(2),
-            ),
-            _NavTab(
-              label: AppShell._tabs[3].label,
-              icon: AppShell._tabs[3].icon,
-              selected: currentIndex == 3,
-              onTap: () => onSelect(3),
-            ),
           ],
         ),
       ),

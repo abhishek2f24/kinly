@@ -581,8 +581,11 @@ class _EventRow extends ConsumerWidget {
         .map((id) => memberById[id]?.displayName)
         .whereType<String>()
         .join(', ');
-    final myId = ref.watch(myMembershipProvider).valueOrNull?.id;
-    final canDelete = event.createdBy == null || event.createdBy == myId;
+    final myMembership = ref.watch(myMembershipProvider).valueOrNull;
+    final canDelete =
+        event.createdBy == null ||
+        event.createdBy == myMembership?.id ||
+        myMembership?.role == MemberRole.admin;
 
     final card = PremiumListCard(
       padding: EdgeInsets.zero,
@@ -663,14 +666,41 @@ class _EventCard extends ConsumerWidget {
         .map((id) => memberById[id]?.displayName)
         .whereType<String>()
         .join(', ');
-    final myId = ref.watch(myMembershipProvider).valueOrNull?.id;
-    final canDelete = event.createdBy == null || event.createdBy == myId;
+    final myMembership = ref.watch(myMembershipProvider).valueOrNull;
+    final canDelete =
+        event.createdBy == null ||
+        event.createdBy == myMembership?.id ||
+        myMembership?.role == MemberRole.admin;
+
+    Future<void> confirmDelete() async {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Delete event?'),
+          content: Text('"${event.title}" will be removed for everyone.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Delete'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+      onSwipeDelete(event.id);
+      await ref.read(calendarRepositoryProvider).deleteEvent(event.id);
+    }
 
     final card = PremiumListCard(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
         onTap: () => showEventDetailSheet(context, ref, event: event),
+        onLongPress: canDelete ? confirmDelete : null,
         child: Row(
           children: [
             Container(

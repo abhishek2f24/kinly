@@ -7,6 +7,7 @@ import '../../../core/theme.dart';
 import '../../../core/undo_dismissible.dart';
 import '../../activity/domain/activity_entry.dart';
 import '../../activity/presentation/activity_providers.dart';
+import '../../family/domain/family_member.dart';
 import '../../family/presentation/family_providers.dart';
 import '../domain/shopping_item.dart';
 import 'shopping_form_dialog.dart';
@@ -144,17 +145,39 @@ class _ShoppingTile extends ConsumerWidget {
   final VoidCallback onConfirmedDelete;
   final VoidCallback onUndoDelete;
 
+  Future<void> _confirmDelete(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete item?'),
+        content: Text('"${item.name}" will be removed for everyone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    onSwipeDelete();
+    onConfirmedDelete();
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final currentMemberId = ref.watch(myMembershipProvider).valueOrNull?.id;
+    final myMembership = ref.watch(myMembershipProvider).valueOrNull;
+    final currentMemberId = myMembership?.id;
+    final canDelete =
+        item.createdBy == null ||
+        item.createdBy == currentMemberId ||
+        myMembership?.role == MemberRole.admin;
 
-    return UndoDismissible(
-      dismissibleKey: ValueKey(item.id),
-      message: 'Item deleted.',
-      onDismissedImmediately: onSwipeDelete,
-      onConfirmedDismiss: onConfirmedDelete,
-      onUndo: onUndoDelete,
-      child: PremiumListCard(
+    final card = PremiumListCard(
         padding: EdgeInsets.zero,
         child: InkWell(
           borderRadius: BorderRadius.circular(24),
@@ -164,6 +187,7 @@ class _ShoppingTile extends ConsumerWidget {
             familyId: item.familyId,
             existing: item,
           ),
+          onLongPress: canDelete ? () => _confirmDelete(context) : null,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             child: Row(
@@ -258,7 +282,17 @@ class _ShoppingTile extends ConsumerWidget {
             ),
           ),
         ),
-      ),
+    );
+
+    if (!canDelete) return card;
+
+    return UndoDismissible(
+      dismissibleKey: ValueKey(item.id),
+      message: 'Item deleted.',
+      onDismissedImmediately: onSwipeDelete,
+      onConfirmedDismiss: onConfirmedDelete,
+      onUndo: onUndoDelete,
+      child: card,
     );
   }
 }

@@ -49,6 +49,7 @@ class TaskItem {
     this.notes,
     required this.isComplete,
     required this.createdAt,
+    this.createdBy,
   });
 
   final String id;
@@ -61,6 +62,10 @@ class TaskItem {
   final String? notes;
   final bool isComplete;
   final DateTime createdAt;
+
+  /// Family-member id of whoever created this task, or null for rows
+  /// created before this field existed (treated as deletable by anyone).
+  final String? createdBy;
 
   factory TaskItem.fromMap(Map<String, dynamic> map) {
     return TaskItem(
@@ -76,6 +81,7 @@ class TaskItem {
       notes: map['notes'] as String?,
       isComplete: map['is_complete'] as bool,
       createdAt: DateTime.parse(map['created_at'] as String),
+      createdBy: map['created_by'] as String?,
     );
   }
 
@@ -89,6 +95,7 @@ class TaskItem {
       'recurring': recurring.name,
       'notes': notes,
       'is_complete': isComplete,
+      'created_by': createdBy,
     };
   }
 }

@@ -18,6 +18,7 @@ class ShoppingItem {
     this.purchasedBy,
     required this.isPurchased,
     required this.createdAt,
+    this.createdBy,
   });
 
   final String id;
@@ -30,6 +31,10 @@ class ShoppingItem {
   final bool isPurchased;
   final DateTime createdAt;
 
+  /// Family-member id of whoever added this item, or null for rows
+  /// created before this field existed (treated as deletable by anyone).
+  final String? createdBy;
+
   factory ShoppingItem.fromMap(Map<String, dynamic> map) {
     return ShoppingItem(
       id: map['id'] as String,
@@ -41,6 +46,7 @@ class ShoppingItem {
       purchasedBy: map['purchased_by'] as String?,
       isPurchased: map['is_purchased'] as bool,
       createdAt: DateTime.parse(map['created_at'] as String),
+      createdBy: map['created_by'] as String?,
     );
   }
 
@@ -53,6 +59,7 @@ class ShoppingItem {
       'price_estimate': priceEstimate,
       'purchased_by': purchasedBy,
       'is_purchased': isPurchased,
+      'created_by': createdBy,
     };
   }
 }

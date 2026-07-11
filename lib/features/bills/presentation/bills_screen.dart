@@ -6,6 +6,7 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import '../../../core/premium_widgets.dart';
 import '../../../core/theme.dart';
 import '../../../core/undo_dismissible.dart';
+import '../../auth/presentation/auth_providers.dart';
 import '../../family/domain/family_member.dart';
 import '../../family/presentation/family_providers.dart';
 import '../domain/bill.dart';
@@ -261,19 +262,44 @@ class _BillTileState extends ConsumerState<_BillTile> {
     }
   }
 
+  Future<void> _confirmDelete(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete bill?'),
+        content: Text('"${widget.bill.title}" will be removed for everyone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    widget.onSwipeDelete();
+    widget.onConfirmedDelete();
+  }
+
   @override
   Widget build(BuildContext context) {
     final bill = widget.bill;
-    return UndoDismissible(
-      dismissibleKey: ValueKey(bill.id),
-      message: 'Bill deleted.',
-      onDismissedImmediately: widget.onSwipeDelete,
-      onConfirmedDismiss: widget.onConfirmedDelete,
-      onUndo: widget.onUndoDelete,
-      child: PremiumListCard(
+    final currentUserId = ref.watch(currentUserProvider)?.id;
+    final myRole = ref.watch(myMembershipProvider).valueOrNull?.role;
+    final canDelete =
+        bill.visibility == BillVisibility.family ||
+        bill.userId == currentUserId ||
+        myRole == MemberRole.admin;
+
+    final card = PremiumListCard(
         padding: const EdgeInsets.all(16),
         child: InkWell(
         onTap: widget.onTap,
+        onLongPress: canDelete ? () => _confirmDelete(context) : null,
         borderRadius: BorderRadius.circular(16),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -359,7 +385,17 @@ class _BillTileState extends ConsumerState<_BillTile> {
           ],
         ),
         ),
-      ),
+    );
+
+    if (!canDelete) return card;
+
+    return UndoDismissible(
+      dismissibleKey: ValueKey(bill.id),
+      message: 'Bill deleted.',
+      onDismissedImmediately: widget.onSwipeDelete,
+      onConfirmedDismiss: widget.onConfirmedDelete,
+      onUndo: widget.onUndoDelete,
+      child: card,
     );
   }
 }

@@ -87,6 +87,7 @@ class _ShoppingFormSheetState extends ConsumerState<ShoppingFormSheet> {
           purchasedBy: null,
           isPurchased: false,
           createdAt: DateTime.now(),
+          createdBy: myMembership?.id,
         );
         await repo.createItem(item);
         if (myMembership != null) {

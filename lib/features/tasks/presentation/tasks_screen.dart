@@ -8,6 +8,7 @@ import '../../../core/theme.dart';
 import '../../../core/undo_dismissible.dart';
 import '../../activity/domain/activity_entry.dart';
 import '../../activity/presentation/activity_providers.dart';
+import '../../family/domain/family_member.dart';
 import '../../family/presentation/family_providers.dart';
 import '../domain/task_item.dart';
 import 'task_form_dialog.dart';
@@ -281,15 +282,38 @@ class _TaskTile extends ConsumerWidget {
     };
   }
 
+  Future<void> _confirmDelete(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete task?'),
+        content: Text('"${task.title}" will be removed for everyone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    onSwipeDelete();
+    onConfirmedDelete();
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return UndoDismissible(
-      dismissibleKey: ValueKey(task.id),
-      message: 'Task deleted.',
-      onDismissedImmediately: onSwipeDelete,
-      onConfirmedDismiss: onConfirmedDelete,
-      onUndo: onUndoDelete,
-      child: PremiumListCard(
+    final myMembership = ref.watch(myMembershipProvider).valueOrNull;
+    final canDelete =
+        task.createdBy == null ||
+        task.createdBy == myMembership?.id ||
+        myMembership?.role == MemberRole.admin;
+
+    final card = PremiumListCard(
         padding: EdgeInsets.zero,
         child: InkWell(
           borderRadius: BorderRadius.circular(24),
@@ -299,6 +323,7 @@ class _TaskTile extends ConsumerWidget {
             familyId: task.familyId,
             existing: task,
           ),
+          onLongPress: canDelete ? () => _confirmDelete(context) : null,
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Row(
@@ -400,7 +425,17 @@ class _TaskTile extends ConsumerWidget {
             ),
           ),
         ),
-      ),
+    );
+
+    if (!canDelete) return card;
+
+    return UndoDismissible(
+      dismissibleKey: ValueKey(task.id),
+      message: 'Task deleted.',
+      onDismissedImmediately: onSwipeDelete,
+      onConfirmedDismiss: onConfirmedDelete,
+      onUndo: onUndoDelete,
+      child: card,
     );
   }
 }

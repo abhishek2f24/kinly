@@ -53,6 +53,7 @@ class TasksRepository {
       notes: task.notes,
       isComplete: false,
       createdAt: DateTime.now(),
+      createdBy: task.createdBy,
     );
     await createTask(nextTask);
   }
