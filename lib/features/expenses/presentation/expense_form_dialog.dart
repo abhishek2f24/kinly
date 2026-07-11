@@ -131,6 +131,7 @@ class _ExpenseFormSheetState extends ConsumerState<ExpenseFormSheet> {
           splitType: _splitType,
           shares: shares,
           createdAt: DateTime.now(),
+          createdBy: myMembership?.id,
         );
         await ref.read(expensesRepositoryProvider).createExpense(expense);
         if (myMembership != null) {

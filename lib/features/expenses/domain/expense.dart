@@ -17,6 +17,7 @@ class Expense {
     required this.splitType,
     required this.shares,
     required this.createdAt,
+    this.createdBy,
   });
 
   final String id;
@@ -32,6 +33,10 @@ class Expense {
 
   final DateTime createdAt;
 
+  /// Family-member id of whoever logged this expense, or null for rows
+  /// created before this field existed (treated as deletable by anyone).
+  final String? createdBy;
+
   factory Expense.fromMap(Map<String, dynamic> map) {
     final rawShares = (map['shares'] as Map).cast<String, dynamic>();
     return Expense(
@@ -43,6 +48,7 @@ class Expense {
       splitType: splitTypeFromString(map['split_type'] as String),
       shares: rawShares.map((k, v) => MapEntry(k, (v as num).toDouble())),
       createdAt: DateTime.parse(map['created_at'] as String),
+      createdBy: map['created_by'] as String?,
     );
   }
 
@@ -54,6 +60,7 @@ class Expense {
       'paid_by': paidBy,
       'split_type': splitType.name,
       'shares': shares,
+      'created_by': createdBy,
     };
   }
 }

@@ -1,5 +1,3 @@
--- NOT YET APPLIED. Ready to run once you confirm.
---
 -- family_photos_select / family_documents_select (and their _delete/_insert
 -- twins) only checked `bucket_id`, with no family-membership scoping at
 -- all -- any signed-in user of the app could read, overwrite, or delete any
