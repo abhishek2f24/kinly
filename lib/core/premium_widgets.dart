@@ -426,7 +426,7 @@ class MemberAvatarStack extends StatelessWidget {
 }
 
 /// Compact free-plan usage indicator shown on quota-limited feature screens
-/// (Photos, Documents) — e.g. "12/20 photos · 45 MB of 500 MB used".
+/// (Photos, Documents) — e.g. "12/20 photos · 8 MB of 15 MB used".
 class UsageBanner extends StatelessWidget {
   const UsageBanner({
     super.key,
@@ -434,7 +434,7 @@ class UsageBanner extends StatelessWidget {
     required this.limit,
     required this.bytes,
     required this.itemLabel,
-    this.byteLimit = 500 * 1024 * 1024,
+    this.byteLimit = 15 * 1024 * 1024,
   });
 
   final int count;

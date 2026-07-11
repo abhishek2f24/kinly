@@ -190,8 +190,8 @@ begin
     raise exception 'FREE_PLAN_LIMIT: Free plan allows up to 20 photos per family. Upgrade to Family plan for unlimited photos.';
   end if;
 
-  if total_bytes + new.file_size_bytes > 500 * 1024 * 1024 then
-    raise exception 'FREE_PLAN_LIMIT: Free plan allows up to 500MB of photo storage per family. Upgrade to Family plan for more space.';
+  if total_bytes + new.file_size_bytes > 15 * 1024 * 1024 then
+    raise exception 'FREE_PLAN_LIMIT: Free plan allows up to 15MB of photo storage per family. Upgrade to Family plan for more space.';
   end if;
 
   return new;
@@ -226,8 +226,8 @@ begin
     raise exception 'FREE_PLAN_LIMIT: Free plan allows up to 20 documents per family. Upgrade to Family plan for unlimited documents.';
   end if;
 
-  if total_bytes + new.file_size_bytes > 500 * 1024 * 1024 then
-    raise exception 'FREE_PLAN_LIMIT: Free plan allows up to 500MB of document storage per family. Upgrade to Family plan for more space.';
+  if total_bytes + new.file_size_bytes > 15 * 1024 * 1024 then
+    raise exception 'FREE_PLAN_LIMIT: Free plan allows up to 15MB of document storage per family. Upgrade to Family plan for more space.';
   end if;
 
   return new;

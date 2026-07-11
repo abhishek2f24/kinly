@@ -139,7 +139,7 @@ class _GoAdFreeScreenState extends State<GoAdFreeScreen> {
                       'Member avatars across app',
                       'Day & basic calendar views',
                       'Realtime sync (standard reliability)',
-                      '20 photos & 20 documents per family (500MB each)',
+                      '20 photos & 20 documents per family (15MB each)',
                       'Ads included',
                       'Basic activity & collaboration',
                     ],
