@@ -155,10 +155,12 @@ class _ShoppingFormSheetState extends ConsumerState<ShoppingFormSheet> {
                     controller: _quantityController,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(hintText: 'Quantity'),
-                    validator: (value) =>
-                        (value == null || int.tryParse(value) == null)
-                        ? 'Enter a number.'
-                        : null,
+                    validator: (value) {
+                      final parsed = value == null ? null : int.tryParse(value);
+                      if (parsed == null) return 'Enter a number.';
+                      if (parsed <= 0) return 'Must be at least 1.';
+                      return null;
+                    },
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -171,9 +173,10 @@ class _ShoppingFormSheetState extends ConsumerState<ShoppingFormSheet> {
                     decoration: const InputDecoration(hintText: 'Est. price'),
                     validator: (value) {
                       if (value == null || value.trim().isEmpty) return null;
-                      return double.tryParse(value) == null
-                          ? 'Enter a valid price.'
-                          : null;
+                      final parsed = double.tryParse(value);
+                      if (parsed == null) return 'Enter a valid price.';
+                      if (parsed <= 0) return 'Must be greater than 0.';
+                      return null;
                     },
                   ),
                 ),

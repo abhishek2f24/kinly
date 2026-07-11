@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import '../../../core/local_reminders.dart';
 import '../../../core/premium_widgets.dart';
 import '../../../core/theme.dart';
 import '../../activity/domain/activity_entry.dart';
@@ -26,6 +27,27 @@ class NotificationSettingsScreen extends ConsumerWidget {
                 title: 'Stay in the loop',
                 subtitle:
                     'Choose which family activity sends you a notification.',
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  await LocalReminders.instance.scheduleReminder(
+                    id: 999999,
+                    title: 'Test notification',
+                    body: "If you see this, notifications are working on this device.",
+                    scheduledDate: DateTime.now(),
+                  );
+                  messenger.showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Test notification sent — it should appear within a few seconds.',
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(PhosphorIconsRegular.bellRinging),
+                label: const Text('Send test notification'),
               ),
               const SizedBox(height: 16),
               PremiumListCard(

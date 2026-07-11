@@ -8,6 +8,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/premium_widgets.dart';
 import '../../../core/theme.dart';
 import '../../family/presentation/family_providers.dart';
+import '../../monetization/presentation/monetization_providers.dart';
 import '../domain/family_document.dart';
 import 'document_upload_sheet.dart';
 import 'documents_providers.dart';
@@ -21,6 +22,7 @@ class DocumentsScreen extends ConsumerStatefulWidget {
 
 class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
   bool _isUploading = false;
+  final Set<String> _deletingIds = {};
 
   Future<void> _pickAndUpload() async {
     final membership = ref.read(myMembershipProvider).valueOrNull;
@@ -102,6 +104,28 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
   }
 
   Future<void> _deleteDocument(FamilyDocument document) async {
+    if (_deletingIds.contains(document.id)) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete document?'),
+        content: Text(
+          '"${document.fileName}" will be permanently deleted for the whole family. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() => _deletingIds.add(document.id));
     try {
       await ref.read(documentsRepositoryProvider).deleteDocument(document);
     } catch (e) {
@@ -109,6 +133,8 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Could not delete document: $e')),
       );
+    } finally {
+      if (mounted) setState(() => _deletingIds.remove(document.id));
     }
   }
 
@@ -116,6 +142,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
   Widget build(BuildContext context) {
     final documentsAsync = ref.watch(documentsStreamProvider);
     final selectedTheme = ref.watch(selectedDocumentThemeProvider);
+    final isAdFree = ref.watch(isAdFreeProvider).valueOrNull ?? false;
 
     return PremiumScaffold(
       appBar: AppBar(title: const Text('Documents')),
@@ -141,6 +168,19 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                       .state = theme,
                 ),
                 const SizedBox(height: 8),
+                if (!isAdFree)
+                  documentsAsync.maybeWhen(
+                    data: (documents) => UsageBanner(
+                      count: documents.length,
+                      limit: 20,
+                      bytes: documents.fold<int>(
+                        0,
+                        (sum, d) => sum + d.fileSizeBytes,
+                      ),
+                      itemLabel: 'documents',
+                    ),
+                    orElse: () => const SizedBox.shrink(),
+                  ),
                 Expanded(
                   child: documentsAsync.when(
                     data: (documents) {
@@ -172,6 +212,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                             document: document,
                             onTap: () => _openDocument(document),
                             onDelete: () => _deleteDocument(document),
+                            isDeleting: _deletingIds.contains(document.id),
                           );
                         },
                       );
@@ -316,11 +357,13 @@ class _DocumentRow extends ConsumerWidget {
     required this.document,
     required this.onTap,
     required this.onDelete,
+    this.isDeleting = false,
   });
 
   final FamilyDocument document;
   final VoidCallback onTap;
   final VoidCallback onDelete;
+  final bool isDeleting;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -391,11 +434,17 @@ class _DocumentRow extends ConsumerWidget {
               ),
               if (canDelete)
                 IconButton(
-                  onPressed: onDelete,
-                  icon: const Icon(
-                    PhosphorIconsRegular.trash,
-                    color: kinlyMuted,
-                  ),
+                  onPressed: isDeleting ? null : onDelete,
+                  icon: isDeleting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(
+                          PhosphorIconsRegular.trash,
+                          color: kinlyMuted,
+                        ),
                 )
               else
                 const Icon(

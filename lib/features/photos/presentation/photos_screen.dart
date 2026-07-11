@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../core/premium_widgets.dart';
+import '../../../core/quota_exception.dart';
 import '../../../core/theme.dart';
 import '../../family/presentation/family_providers.dart';
+import '../../monetization/presentation/monetization_providers.dart';
 import '../domain/family_photo.dart';
 import 'photo_viewer_screen.dart';
 import 'photos_providers.dart';
@@ -27,23 +30,39 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
 
     final source = await showModalBottomSheet<_PickChoice>(
       context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(PhosphorIconsRegular.camera),
-              title: const Text('Take photo'),
-              onTap: () =>
-                  Navigator.of(sheetContext).pop(_PickChoice.camera),
-            ),
-            ListTile(
-              leading: const Icon(PhosphorIconsRegular.image),
-              title: const Text('Choose from gallery'),
-              onTap: () =>
-                  Navigator.of(sheetContext).pop(_PickChoice.gallery),
-            ),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: kinlyLine,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(PhosphorIconsRegular.camera),
+                title: const Text('Take photo'),
+                onTap: () =>
+                    Navigator.of(sheetContext).pop(_PickChoice.camera),
+              ),
+              ListTile(
+                leading: const Icon(PhosphorIconsRegular.image),
+                title: const Text('Choose from gallery'),
+                onTap: () =>
+                    Navigator.of(sheetContext).pop(_PickChoice.gallery),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -86,21 +105,49 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
           file: file,
         );
       }
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not upload photo. Please try again.'),
-        ),
-      );
+      if (isQuotaExceededError(e)) {
+        _showUpgradePrompt(quotaExceededMessage(e));
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not upload photo. Please try again.'),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isUploading = false);
     }
   }
 
+  void _showUpgradePrompt(String message) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Free plan limit reached'),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Not now'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.of(context).pop();
+              context.push('/go-ad-free');
+            },
+            child: const Text('Upgrade'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final photosAsync = ref.watch(photosStreamProvider);
+    final isAdFree = ref.watch(isAdFreeProvider).valueOrNull ?? false;
 
     return PremiumScaffold(
       appBar: AppBar(title: const Text('Photos')),
@@ -125,7 +172,21 @@ class _PhotosScreenState extends ConsumerState<PhotosScreen> {
                     ),
                   );
                 }
-                return _PhotosGrid(photos: photos);
+                return Column(
+                  children: [
+                    if (!isAdFree)
+                      UsageBanner(
+                        count: photos.length,
+                        limit: 20,
+                        bytes: photos.fold<int>(
+                          0,
+                          (sum, p) => sum + p.fileSizeBytes,
+                        ),
+                        itemLabel: 'photos',
+                      ),
+                    Expanded(child: _PhotosGrid(photos: photos)),
+                  ],
+                );
               },
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, _) => Center(

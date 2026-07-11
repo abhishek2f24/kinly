@@ -3,13 +3,38 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-const kinlyGreen = Color(0xFF35C98B);
-const kinlyGreenDeep = Color(0xFF15976B);
-const kinlyInk = Color(0xFF15211E);
-const kinlyMuted = Color(0xFF7C8682);
-const kinlyLine = Color(0xFFEAEFEC);
-const kinlyMist = Color(0xFFF6FAF8);
-const kinlySoft = Color(0xFFF8F8F8);
+// Warm, editorial "family journal" palette — terracotta accent on a cream
+// base, with two deep "hero" tones (olive + espresso) reserved for
+// emphasis cards (e.g. Bills/Chat teasers), matching the reference design.
+// Names are kept as `kinlyGreen*` etc. even though the color itself is no
+// longer green, since these tokens are referenced by their semantic role
+// (primary accent / ink / muted / line / surface tint) in ~50+ call sites
+// across the app — renaming the constants would be a much larger, riskier
+// change than repointing their values.
+const kinlyGreen = Color(0xFFC2694B); // primary accent (was bright green)
+const kinlyGreenDeep = Color(0xFFA34F37); // pressed/deep accent
+const kinlyInk = Color(0xFF2A2118); // warm near-black text
+const kinlyMuted = Color(0xFF8A8378); // warm muted gray
+const kinlyLine = Color(0xFFEFE4D6); // warm hairline border
+const kinlyMist = Color(0xFFF3E9DC); // warm surface tint (chips, mist bg)
+const kinlySoft = Color(0xFFF1E6D8); // warm input fill
+
+/// Warm cream app background — the "paper" tone from the reference design.
+const kinlyCream = Color(0xFFF7EEE1);
+
+/// Deep olive — reserved for one "hero" emphasis card style (e.g. a
+/// finances/bills teaser), matching the reference's solid dark-green card.
+const kinlyOlive = Color(0xFF4F5D42);
+
+/// Near-black warm brown — the other "hero" emphasis card style (e.g. a
+/// chat/feed teaser), matching the reference's solid near-black card.
+const kinlyEspresso = Color(0xFF241C15);
+
+/// Soft blush highlight, e.g. for a "today" calendar event bar.
+const kinlyBlush = Color(0xFFF3DAD3);
+
+/// Soft sage highlight, e.g. for a secondary calendar event bar.
+const kinlySage = Color(0xFFE8E6DD);
 
 ThemeData get appTheme {
   // Font files aren't bundled as local assets, so runtime fetching must stay
@@ -24,33 +49,37 @@ ThemeData get appTheme {
       seedColor: kinlyGreen,
       brightness: Brightness.light,
       primary: kinlyGreen,
-      surface: Colors.white,
+      surface: kinlyCream,
     ),
   );
 
+  // Editorial serif reserved for display/headline text (page titles, the
+  // day/date headline) — everything smaller stays a clean sans for
+  // readability, matching the reference's "serif headline, sans body" mix.
   final textTheme = GoogleFonts.plusJakartaSansTextTheme(base.textTheme)
       .copyWith(
-        displayMedium: GoogleFonts.plusJakartaSans(
+        displayMedium: GoogleFonts.playfairDisplay(
           fontSize: 38,
-          fontWeight: FontWeight.w800,
-          color: kinlyInk,
+          fontWeight: FontWeight.w700,
+          fontStyle: FontStyle.italic,
+          color: kinlyGreenDeep,
           letterSpacing: 0,
         ),
-        headlineLarge: GoogleFonts.plusJakartaSans(
+        headlineLarge: GoogleFonts.playfairDisplay(
           fontSize: 32,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
           color: kinlyInk,
           letterSpacing: 0,
         ),
-        headlineMedium: GoogleFonts.plusJakartaSans(
+        headlineMedium: GoogleFonts.playfairDisplay(
           fontSize: 28,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
           color: kinlyInk,
           letterSpacing: 0,
         ),
-        headlineSmall: GoogleFonts.plusJakartaSans(
+        headlineSmall: GoogleFonts.playfairDisplay(
           fontSize: 24,
-          fontWeight: FontWeight.w800,
+          fontWeight: FontWeight.w700,
           color: kinlyInk,
           letterSpacing: 0,
         ),
@@ -90,25 +119,33 @@ ThemeData get appTheme {
           color: kinlyInk,
           letterSpacing: 0,
         ),
+        // Small-caps-style section labels ("CHORES", "UPCOMING BILLS") —
+        // callers should combine this with `.toUpperCase()` on the string.
+        labelSmall: GoogleFonts.plusJakartaSans(
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
+          color: kinlyMuted,
+          letterSpacing: 1.1,
+        ),
       );
 
   return base.copyWith(
-    scaffoldBackgroundColor: Colors.white,
+    scaffoldBackgroundColor: kinlyCream,
     textTheme: textTheme,
     appBarTheme: AppBarTheme(
       centerTitle: false,
       elevation: 0,
       scrolledUnderElevation: 0,
-      backgroundColor: Colors.white,
+      backgroundColor: kinlyCream,
       foregroundColor: kinlyInk,
       titleTextStyle: textTheme.headlineSmall,
     ),
     cardTheme: CardThemeData(
-      color: Colors.white,
+      color: const Color(0xFFFDFAF5),
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(20),
         side: const BorderSide(color: kinlyLine),
       ),
     ),
@@ -201,9 +238,11 @@ class FrostedPanel extends StatelessWidget {
         filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.86),
+            color: const Color(0xFFFDFAF5).withValues(alpha: 0.88),
             borderRadius: BorderRadius.circular(borderRadius),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.7)),
+            border: Border.all(
+              color: const Color(0xFFFDFAF5).withValues(alpha: 0.7),
+            ),
             boxShadow: const [
               BoxShadow(
                 color: Color(0x14000000),

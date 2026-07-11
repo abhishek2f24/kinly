@@ -11,8 +11,14 @@ import '../../activity/presentation/activity_providers.dart';
 import '../../bills/domain/bill.dart';
 import '../../bills/presentation/bills_providers.dart';
 import '../../calendar/presentation/calendar_providers.dart';
+import '../../calendar/presentation/event_form_dialog.dart';
+import '../../expenses/presentation/expense_form_dialog.dart';
 import '../../expenses/presentation/expenses_providers.dart';
+import '../../family/domain/family_member.dart';
 import '../../family/presentation/family_providers.dart';
+import '../../shopping/presentation/shopping_form_dialog.dart';
+import '../../tasks/presentation/task_form_dialog.dart';
+import 'onboarding_tour.dart';
 import '../../moments/domain/moment.dart';
 import '../../moments/presentation/moments_providers.dart';
 import '../../moments/presentation/moments_screen.dart' show momentCountdownLabel;
@@ -21,13 +27,66 @@ import '../../shopping/presentation/shopping_providers.dart';
 import '../../tasks/presentation/tasks_providers.dart';
 import '../../whiteboard/domain/whiteboard_stroke.dart';
 import '../../whiteboard/presentation/whiteboard_providers.dart';
+import '../../whiteboard/presentation/whiteboard_widget_preference.dart';
 
-class DashboardScreen extends ConsumerWidget {
+class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+  bool _askedThisSession = false;
+  bool _onboardingCheckedThisSession = false;
+
+  Future<void> _maybeAskWhiteboardPermission() async {
+    if (_askedThisSession) return;
+    final preference = await ref.read(whiteboardWidgetPreferenceProvider.future);
+    if (preference != null || !mounted) return;
+    _askedThisSession = true;
+    final allow = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('Whiteboard on your homepage?'),
+        content: const Text(
+          'Kinly can show a shared family whiteboard widget right on your '
+          "homepage, so everyone sees notes and doodles at a glance. You can "
+          'change this later in More.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('No thanks'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Yes, show it'),
+          ),
+        ],
+      ),
+    );
+    if (allow != null) {
+      await setWhiteboardWidgetEnabled(ref, allow);
+    }
+  }
+
+  Future<void> _runFirstRunPrompts() async {
+    if (!_onboardingCheckedThisSession) {
+      _onboardingCheckedThisSession = true;
+      await maybeShowOnboardingTour(context);
+    }
+    await _maybeAskWhiteboardPermission();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _runFirstRunPrompts(),
+    );
     final membership = ref.watch(myMembershipProvider).valueOrNull;
+    final members = ref.watch(familyMembersProvider).valueOrNull ?? [];
     final incompleteTasks = ref.watch(incompleteTasksTodayProvider);
     final upcomingEvents = ref.watch(upcomingEventsProvider);
     final unpurchasedItems = ref.watch(unpurchasedShoppingItemsProvider);
@@ -76,6 +135,13 @@ class DashboardScreen extends ConsumerWidget {
                       ),
                     ),
             ),
+            if (membership != null) ...[
+              const SizedBox(height: 16),
+              _QuickActionsRow(
+                familyId: membership.familyId,
+                members: members,
+              ),
+            ],
             const SizedBox(height: 18),
             _AgendaBlock(
               title: 'Today’s agenda',
@@ -144,11 +210,17 @@ class DashboardScreen extends ConsumerWidget {
                 ),
               ],
             ),
-            if (whiteboardStrokes.isNotEmpty) ...[
+            if (ref.watch(whiteboardWidgetPreferenceProvider).valueOrNull ==
+                true) ...[
               const SizedBox(height: 18),
               _WhiteboardPreviewCard(strokes: whiteboardStrokes),
             ],
-            if (nextMoment != null) ...[
+            if (nextMoment != null &&
+                !nextOccurrence(
+                  nextMoment.targetDate,
+                  nextMoment.recurring,
+                  DateTime.now(),
+                ).isAfter(DateTime.now().add(const Duration(days: 7)))) ...[
               const SizedBox(height: 18),
               _MomentTeaserCard(moment: nextMoment),
             ],
@@ -465,6 +537,7 @@ class _WhiteboardPreviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isEmpty = strokes.isEmpty;
     return PremiumListCard(
       padding: const EdgeInsets.all(16),
       child: InkWell(
@@ -478,9 +551,14 @@ class _WhiteboardPreviewCard extends StatelessWidget {
                 width: 64,
                 height: 64,
                 color: kinlyMist,
-                child: CustomPaint(
-                  painter: _WhiteboardThumbnailPainter(strokes),
-                ),
+                child: isEmpty
+                    ? const Icon(
+                        PhosphorIconsRegular.pencilSimpleLine,
+                        color: kinlyMuted,
+                      )
+                    : CustomPaint(
+                        painter: _WhiteboardThumbnailPainter(strokes),
+                      ),
               ),
             ),
             const SizedBox(width: 14),
@@ -494,7 +572,9 @@ class _WhiteboardPreviewCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    'Someone left a drawing for you',
+                    isEmpty
+                        ? 'Tap to sketch a note everyone can see'
+                        : 'Someone left a drawing for you',
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -609,6 +689,86 @@ class _FeedRow extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _QuickActionsRow extends ConsumerWidget {
+  const _QuickActionsRow({required this.familyId, required this.members});
+
+  final String familyId;
+  final List<FamilyMember> members;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final actions = <(IconData, String, VoidCallback)>[
+      (
+        PhosphorIconsDuotone.calendarPlus,
+        'Event',
+        () => showEventFormDialog(
+          context,
+          ref,
+          familyId: familyId,
+          initialDate: DateTime.now(),
+        ),
+      ),
+      (
+        PhosphorIconsDuotone.checkSquare,
+        'Task',
+        () => showTaskFormDialog(context, ref, familyId: familyId),
+      ),
+      (
+        PhosphorIconsDuotone.shoppingBagOpen,
+        'Shopping',
+        () => showShoppingFormDialog(context, ref, familyId: familyId),
+      ),
+      (
+        PhosphorIconsDuotone.receipt,
+        'Expense',
+        () => showExpenseFormDialog(
+          context,
+          ref,
+          familyId: familyId,
+          members: members,
+        ),
+      ),
+      (
+        PhosphorIconsDuotone.userPlus,
+        'Invite',
+        () => context.push('/invite-members'),
+      ),
+    ];
+
+    return SizedBox(
+      height: 78,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: actions.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 10),
+        itemBuilder: (context, index) {
+          final (icon, label, onTap) = actions[index];
+          return InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: onTap,
+            child: Container(
+              width: 76,
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              decoration: BoxDecoration(
+                color: kinlyMist,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, color: kinlyGreenDeep, size: 22),
+                  const SizedBox(height: 6),
+                  Text(label, style: Theme.of(context).textTheme.bodySmall),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

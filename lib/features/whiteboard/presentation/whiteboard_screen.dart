@@ -3,11 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../core/premium_widgets.dart';
-import '../../../core/supabase_client.dart';
 import '../../../core/theme.dart';
 import '../../family/presentation/family_providers.dart';
 import '../domain/whiteboard_stroke.dart';
 import 'whiteboard_providers.dart';
+import 'whiteboard_widget_preference.dart';
 
 const _kWhiteboardColors = <String>[
   '#15211E', // ink
@@ -90,7 +90,27 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     _activeStroke = null;
   }
 
-  void _clearCanvas() {
+  Future<void> _clearCanvas() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Clear whiteboard?'),
+        content: const Text(
+          'This erases everything on the board for the whole family. You can still Save afterward if you change your mind before saving.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
     setState(() {
       _strokes.clear();
       _activeStroke = null;
@@ -103,7 +123,6 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
 
     setState(() => _isSaving = true);
     try {
-      final userId = supabase.auth.currentUser!.id;
       DateTime? expiresAt;
       if (_expiryChoice == _ExpiryChoice.today) {
         final now = DateTime.now();
@@ -114,7 +133,7 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
           .saveStrokes(
             membership.familyId,
             _strokes.map((s) => s.toStroke()).toList(),
-            updatedBy: userId,
+            updatedBy: membership.id,
             expiresAt: expiresAt,
           );
       if (mounted) {
@@ -138,6 +157,9 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
     final strokesAsync = ref.watch(whiteboardStrokesStreamProvider);
     strokesAsync.whenData(_loadRemoteStrokes);
 
+    final showOnHomepage =
+        ref.watch(whiteboardWidgetPreferenceProvider).valueOrNull ?? false;
+
     return PremiumScaffold(
       appBar: AppBar(
         title: const Text('Family Whiteboard'),
@@ -152,6 +174,12 @@ class _WhiteboardScreenState extends ConsumerState<WhiteboardScreen> {
       child: SafeArea(
         child: Column(
           children: [
+            SwitchListTile(
+              title: const Text('Show on homepage'),
+              subtitle: const Text('Adds a whiteboard widget to the Dashboard'),
+              value: showOnHomepage,
+              onChanged: (value) => setWhiteboardWidgetEnabled(ref, value),
+            ),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),

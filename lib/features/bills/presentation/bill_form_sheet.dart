@@ -174,10 +174,12 @@ class _BillFormSheetState extends ConsumerState<BillFormSheet> {
                 decimal: true,
               ),
               decoration: const InputDecoration(hintText: 'Amount'),
-              validator: (value) =>
-                  (value == null || double.tryParse(value) == null)
-                  ? 'Enter a valid amount.'
-                  : null,
+              validator: (value) {
+                final parsed = value == null ? null : double.tryParse(value);
+                if (parsed == null) return 'Enter a valid amount.';
+                if (parsed <= 0) return 'Amount must be greater than 0.';
+                return null;
+              },
             ),
             const SizedBox(height: 14),
             InkWell(

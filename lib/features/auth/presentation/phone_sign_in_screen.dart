@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import '../../../core/auth_error.dart';
 import '../../../core/premium_widgets.dart';
 import 'auth_providers.dart';
 
@@ -46,7 +47,7 @@ class _PhoneSignInScreenState extends ConsumerState<PhoneSignInScreen> {
           .sendOtp(_phoneController.text.trim());
       if (mounted) setState(() => _otpSent = true);
     } catch (e) {
-      setState(() => _errorMessage = e.toString());
+      setState(() => _errorMessage = friendlyAuthErrorMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -68,7 +69,7 @@ class _PhoneSignInScreenState extends ConsumerState<PhoneSignInScreen> {
       // On success, authStateChanges fires and the router redirects us away
       // from this screen automatically.
     } catch (e) {
-      setState(() => _errorMessage = e.toString());
+      setState(() => _errorMessage = friendlyAuthErrorMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

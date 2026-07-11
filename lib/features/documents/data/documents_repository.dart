@@ -53,11 +53,19 @@ class DocumentsRepository {
       fileType: file.extension,
       theme: theme,
       visibility: visibility,
+      fileSizeBytes: file.size,
       createdAt: DateTime.now(),
     );
-    await _client
-        .from('documents')
-        .insert(document.toInsertMap(familyId: familyId));
+    try {
+      await _client
+          .from('documents')
+          .insert(document.toInsertMap(familyId: familyId));
+    } catch (e) {
+      // The file already uploaded to storage; if the DB insert is rejected
+      // (e.g. free-plan quota exceeded), clean it up so it's not orphaned.
+      await _client.storage.from('family-documents').remove([path]);
+      rethrow;
+    }
   }
 
   /// Returns the public URL for a stored document path.

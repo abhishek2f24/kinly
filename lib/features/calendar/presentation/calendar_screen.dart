@@ -15,6 +15,7 @@ import '../../family/presentation/family_providers.dart';
 import '../../event_comments/presentation/event_detail_sheet.dart';
 import '../domain/calendar_event.dart';
 import 'calendar_providers.dart';
+import 'day_detail_screen.dart';
 import 'event_form_dialog.dart';
 
 enum _CalendarView { month, today, week, day }
@@ -71,15 +72,38 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         data: (allEvents) {
           final events = _applyMemberFilter(allEvents);
           List<CalendarEvent> eventsForDay(DateTime day) =>
-              events.where((e) => isSameDay(e.date, day)).toList();
+              events.where((e) => eventOccursOn(e, day)).toList();
 
           final today = _dateOnly(DateTime.now());
           final todayEvents = eventsForDay(today);
-          final weekEvents = events.where((event) {
-            final date = _dateOnly(event.date);
-            return !date.isBefore(today) &&
-                date.isBefore(today.add(const Duration(days: 7)));
-          }).toList()..sort((a, b) => a.date.compareTo(b.date));
+          // Expand recurring events across the next 7 days into individual
+          // occurrence rows (each stamped with its actual occurrence date),
+          // rather than only matching the event's original anchor date.
+          final weekEvents = <CalendarEvent>[];
+          for (var i = 0; i < 7; i++) {
+            final day = today.add(Duration(days: i));
+            for (final event in events.where((e) => eventOccursOn(e, day))) {
+              weekEvents.add(
+                event.recurrence == EventRecurrence.none
+                    ? event
+                    : CalendarEvent(
+                        id: event.id,
+                        familyId: event.familyId,
+                        title: event.title,
+                        date: day,
+                        time: event.time,
+                        notes: event.notes,
+                        memberIds: event.memberIds,
+                        reminderMinutesBefore: event.reminderMinutesBefore,
+                        createdBy: event.createdBy,
+                        recurrence: event.recurrence,
+                        allDay: event.allDay,
+                        createdAt: event.createdAt,
+                      ),
+              );
+            }
+          }
+          weekEvents.sort((a, b) => a.date.compareTo(b.date));
 
           return SafeArea(
             child: Column(
@@ -120,7 +144,19 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                           _selectedDay = _dateOnly(selected);
                           _focusedDay = _dateOnly(focused);
                         });
+                        if (familyId != null) {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => DayDetailScreen(
+                                date: _dateOnly(selected),
+                                familyId: familyId,
+                              ),
+                            ),
+                          );
+                        }
                       },
+                      onPageChanged: (focused) =>
+                          setState(() => _focusedDay = _dateOnly(focused)),
                       selectedDayEvents: eventsForDay(_selectedDay),
                       pendingDeleteIds: _pendingDeleteIds,
                       onSwipeDelete: (id) =>
@@ -234,46 +270,48 @@ class _CalendarTopBar extends StatelessWidget {
                   Text(
                     DateFormat.yMMMM().format(focusedDay),
                     style: Theme.of(context).textTheme.headlineSmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 2),
                   Text(
                     'Shared family schedule',
                     style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ),
-            ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  _ViewChip(
-                    label: 'Month',
-                    selected: currentView == _CalendarView.month,
-                    onTap: () => onViewChanged(_CalendarView.month),
-                  ),
-                  const SizedBox(width: 6),
-                  _ViewChip(
-                    label: 'Today',
-                    selected: currentView == _CalendarView.today,
-                    onTap: () => onViewChanged(_CalendarView.today),
-                  ),
-                  const SizedBox(width: 6),
-                  _ViewChip(
-                    label: 'Week',
-                    selected: currentView == _CalendarView.week,
-                    onTap: () => onViewChanged(_CalendarView.week),
-                  ),
-                  const SizedBox(width: 6),
-                  _ViewChip(
-                    label: 'Day',
-                    selected: currentView == _CalendarView.day,
-                    onTap: () => onViewChanged(_CalendarView.day),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _ViewChip(
+                  label: 'Month',
+                  selected: currentView == _CalendarView.month,
+                  onTap: () => onViewChanged(_CalendarView.month),
+                ),
+                const SizedBox(width: 6),
+                _ViewChip(
+                  label: 'Week',
+                  selected: currentView == _CalendarView.week,
+                  onTap: () => onViewChanged(_CalendarView.week),
+                ),
+                const SizedBox(width: 6),
+                _ViewChip(
+                  label: 'Day',
+                  selected: currentView == _CalendarView.day,
+                  onTap: () => onViewChanged(_CalendarView.day),
+                ),
+              ],
+            ),
+          ),
         ),
       ],
     );
@@ -376,6 +414,7 @@ class _MonthView extends ConsumerWidget {
     required this.eventsForDay,
     required this.memberById,
     required this.onDaySelected,
+    required this.onPageChanged,
     required this.selectedDayEvents,
     required this.pendingDeleteIds,
     required this.onSwipeDelete,
@@ -387,6 +426,7 @@ class _MonthView extends ConsumerWidget {
   final List<CalendarEvent> Function(DateTime) eventsForDay;
   final Map<String, FamilyMember> memberById;
   final void Function(DateTime selected, DateTime focused) onDaySelected;
+  final void Function(DateTime focused) onPageChanged;
   final List<CalendarEvent> selectedDayEvents;
   final Set<String> pendingDeleteIds;
   final void Function(String id) onSwipeDelete;
@@ -409,6 +449,12 @@ class _MonthView extends ConsumerWidget {
               calendarFormat: CalendarFormat.month,
               headerVisible: false,
               rowHeight: 64,
+              // TableCalendar installs a vertical swipe gesture by default
+              // (for switching month/2-week/week format) that competes with
+              // the outer SingleChildScrollView for vertical drags starting
+              // on the grid. Restricting to horizontal-only (month paging)
+              // lets vertical drags fall through to the page's scroll view.
+              availableGestures: AvailableGestures.horizontalSwipe,
               daysOfWeekStyle: const DaysOfWeekStyle(
                 weekdayStyle: TextStyle(
                   color: kinlyMuted,
@@ -448,6 +494,7 @@ class _MonthView extends ConsumerWidget {
                 markerDecoration: const BoxDecoration(),
               ),
               onDaySelected: onDaySelected,
+              onPageChanged: onPageChanged,
               calendarBuilders: CalendarBuilders<CalendarEvent>(
                 markerBuilder: (context, day, dayEvents) {
                   if (dayEvents.isEmpty) return null;
@@ -818,6 +865,51 @@ class _EventRow extends ConsumerWidget {
         .map((id) => memberById[id]?.displayName)
         .whereType<String>()
         .join(', ');
+    final myId = ref.watch(myMembershipProvider).valueOrNull?.id;
+    final canDelete = event.createdBy == null || event.createdBy == myId;
+
+    final card = PremiumListCard(
+      padding: EdgeInsets.zero,
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 12,
+        ),
+        leading: Container(
+          width: 12,
+          height: double.infinity,
+          decoration: BoxDecoration(
+            color: colors.isEmpty ? kinlyGreen : colors.first,
+            borderRadius: BorderRadius.circular(999),
+          ),
+        ),
+        title: Text(
+          event.title,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            [
+              if (showDate) DateFormat.yMMMEd().format(event.date),
+              if (event.time != null) event.time!,
+              if (memberNames.isNotEmpty) memberNames,
+              if (event.notes != null && event.notes!.isNotEmpty)
+                event.notes!,
+            ].join(' • '),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        trailing: const Icon(PhosphorIconsRegular.caretRight),
+        onTap: () => showEventDetailSheet(context, ref, event: event),
+      ),
+    );
+
+    // Only the event's creator can swipe-to-delete it (server-side RLS
+    // enforces this too); everyone else just sees a normal, non-dismissible
+    // row.
+    if (!canDelete) return card;
 
     return UndoDismissible(
       dismissibleKey: ValueKey(event.id),
@@ -826,43 +918,7 @@ class _EventRow extends ConsumerWidget {
       onConfirmedDismiss: () =>
           ref.read(calendarRepositoryProvider).deleteEvent(event.id),
       onUndo: () => onUndoDelete(event.id),
-      child: PremiumListCard(
-        padding: EdgeInsets.zero,
-        child: ListTile(
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 12,
-          ),
-          leading: Container(
-            width: 12,
-            height: double.infinity,
-            decoration: BoxDecoration(
-              color: colors.isEmpty ? kinlyGreen : colors.first,
-              borderRadius: BorderRadius.circular(999),
-            ),
-          ),
-          title: Text(
-            event.title,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          subtitle: Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(
-              [
-                if (showDate) DateFormat.yMMMEd().format(event.date),
-                if (event.time != null) event.time!,
-                if (memberNames.isNotEmpty) memberNames,
-                if (event.notes != null && event.notes!.isNotEmpty)
-                  event.notes!,
-              ].join(' • '),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          trailing: const Icon(PhosphorIconsRegular.caretRight),
-          onTap: () => showEventDetailSheet(context, ref, event: event),
-        ),
-      ),
+      child: card,
     );
   }
 }

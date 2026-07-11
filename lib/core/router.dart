@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../features/activity/presentation/activity_screen.dart';
 import '../features/auth/presentation/auth_providers.dart';
+import '../features/auth/presentation/check_email_screen.dart';
 import '../features/auth/presentation/phone_sign_in_screen.dart';
 import '../features/auth/presentation/sign_in_screen.dart';
 import '../features/auth/presentation/sign_up_screen.dart';
@@ -13,6 +14,7 @@ import '../features/chat/presentation/chat_screen.dart';
 import '../features/dashboard/presentation/dashboard_screen.dart';
 import '../features/documents/presentation/documents_screen.dart';
 import '../features/expenses/presentation/expenses_screen.dart';
+import '../features/help/presentation/help_screen.dart';
 import '../features/moments/presentation/moments_screen.dart';
 import '../features/family/presentation/family_onboarding_screen.dart';
 import '../features/family/presentation/family_providers.dart';
@@ -53,9 +55,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           state.matchedLocation == '/sign-in' ||
           state.matchedLocation == '/sign-in/phone' ||
           state.matchedLocation == '/sign-up';
+      final isCheckEmailRoute = state.matchedLocation == '/check-email';
 
       if (!isSignedIn) {
-        return isAuthRoute ? null : '/sign-in';
+        return (isAuthRoute || isCheckEmailRoute) ? null : '/sign-in';
       }
 
       final membershipAsync = ref.read(myMembershipProvider);
@@ -63,7 +66,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       final isOnboardingRoute = state.matchedLocation == '/family-onboarding';
       final isLoadingMembership = membershipAsync.isLoading;
 
-      if (isAuthRoute) return '/calendar';
+      if (isAuthRoute || isCheckEmailRoute) return '/calendar';
 
       if (isLoadingMembership) return null;
 
@@ -86,6 +89,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/sign-up',
         builder: (context, state) => const SignUpScreen(),
+      ),
+      GoRoute(
+        path: '/check-email',
+        builder: (context, state) => CheckEmailScreen(
+          email: state.uri.queryParameters['email'] ?? '',
+        ),
       ),
       GoRoute(path: '/', redirect: (context, state) => '/calendar'),
       GoRoute(
@@ -163,6 +172,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/chat',
         builder: (context, state) => const ChatScreen(),
+      ),
+      GoRoute(
+        path: '/help',
+        builder: (context, state) => const HelpScreen(),
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) =>

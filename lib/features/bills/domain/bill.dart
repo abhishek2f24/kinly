@@ -96,3 +96,35 @@ class Bill {
     };
   }
 }
+
+class BillPayment {
+  const BillPayment({
+    required this.id,
+    required this.billId,
+    required this.familyId,
+    required this.title,
+    required this.amount,
+    this.paidBy,
+    required this.paidAt,
+  });
+
+  final String id;
+  final String? billId;
+  final String familyId;
+  final String title;
+  final double amount;
+  final String? paidBy;
+  final DateTime paidAt;
+
+  factory BillPayment.fromMap(Map<String, dynamic> map) {
+    return BillPayment(
+      id: map['id'] as String,
+      billId: map['bill_id'] as String?,
+      familyId: map['family_id'] as String,
+      title: map['title'] as String,
+      amount: (map['amount'] as num).toDouble(),
+      paidBy: map['paid_by'] as String?,
+      paidAt: DateTime.parse(map['paid_at'] as String),
+    );
+  }
+}

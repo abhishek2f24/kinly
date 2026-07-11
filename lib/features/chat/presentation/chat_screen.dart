@@ -68,7 +68,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           .read(chatRepositoryProvider)
           .sendMessage(familyId: familyId, senderId: senderId, content: content);
       _textController.clear();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not send message: $e')),
+        );
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _isSending = false);
+    }
 
+    // Activity logging is a best-effort side effect of a successful send —
+    // it must never surface as a "message failed" error to the user (it
+    // isn't the primary action, and the message above is already sent).
+    try {
       final myMembership = ref.read(myMembershipProvider).valueOrNull;
       if (myMembership != null) {
         await ref
@@ -80,14 +94,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               summary: '${myMembership.displayName} sent a message',
             );
       }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not send message: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isSending = false);
+    } catch (_) {
+      // Swallow: the message itself already sent successfully.
     }
   }
 
@@ -257,7 +265,22 @@ class _ChatBubble extends StatelessWidget {
   }
 }
 
-class _ChatInputBar extends StatelessWidget {
+const _kQuickEmojis = [
+  '😀',
+  '😂',
+  '❤️',
+  '👍',
+  '🙏',
+  '🎉',
+  '😍',
+  '😢',
+  '😮',
+  '🔥',
+  '👏',
+  '🤔',
+];
+
+class _ChatInputBar extends StatefulWidget {
   const _ChatInputBar({
     required this.controller,
     required this.isSending,
@@ -269,6 +292,23 @@ class _ChatInputBar extends StatelessWidget {
   final VoidCallback? onSend;
 
   @override
+  State<_ChatInputBar> createState() => _ChatInputBarState();
+}
+
+class _ChatInputBarState extends State<_ChatInputBar> {
+  bool _showEmojiRow = false;
+
+  void _insertEmoji(String emoji) {
+    final controller = widget.controller;
+    final selection = controller.selection;
+    final text = controller.text;
+    final insertAt = selection.start >= 0 ? selection.start : text.length;
+    final newText = text.replaceRange(insertAt, selection.end < 0 ? insertAt : selection.end, emoji);
+    controller.text = newText;
+    controller.selection = TextSelection.collapsed(offset: insertAt + emoji.length);
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
@@ -278,44 +318,88 @@ class _ChatInputBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Expanded(
-              child: TextField(
-                controller: controller,
-                minLines: 1,
-                maxLines: 4,
-                textInputAction: TextInputAction.send,
-                onSubmitted: (_) => onSend?.call(),
-                decoration: InputDecoration(
-                  hintText: 'Message the family…',
-                  filled: true,
-                  fillColor: kinlyMist,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide.none,
+            if (_showEmojiRow)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: SizedBox(
+                  height: 40,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: _kQuickEmojis.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 6),
+                    itemBuilder: (context, index) => InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () => _insertEmoji(_kQuickEmojis[index]),
+                      child: Container(
+                        width: 36,
+                        height: 36,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: kinlyMist,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          _kQuickEmojis[index],
+                          style: const TextStyle(fontSize: 18),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-            IconButton(
-              onPressed: isSending ? null : onSend,
-              icon: isSending
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(PhosphorIconsFill.paperPlaneRight),
-              style: IconButton.styleFrom(
-                backgroundColor: kinlyGreen,
-                foregroundColor: Colors.white,
-              ),
+            Row(
+              children: [
+                IconButton(
+                  onPressed: () =>
+                      setState(() => _showEmojiRow = !_showEmojiRow),
+                  icon: Icon(
+                    _showEmojiRow
+                        ? PhosphorIconsFill.smiley
+                        : PhosphorIconsRegular.smiley,
+                    color: kinlyGreenDeep,
+                  ),
+                ),
+                Expanded(
+                  child: TextField(
+                    controller: widget.controller,
+                    minLines: 1,
+                    maxLines: 4,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) => widget.onSend?.call(),
+                    decoration: InputDecoration(
+                      hintText: 'Message the family…',
+                      filled: true,
+                      fillColor: kinlyMist,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(24),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  onPressed: widget.isSending ? null : widget.onSend,
+                  icon: widget.isSending
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(PhosphorIconsFill.paperPlaneRight),
+                  style: IconButton.styleFrom(
+                    backgroundColor: kinlyGreen,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ],
             ),
           ],
         ),

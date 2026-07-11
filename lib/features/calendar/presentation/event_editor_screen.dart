@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/analytics.dart';
 import '../../../core/member_avatar.dart';
 import '../../../core/premium_widgets.dart';
 import '../../../core/theme.dart';
@@ -59,11 +60,14 @@ class EventEditorScreen extends ConsumerStatefulWidget {
 
 class _EventEditorScreenState extends ConsumerState<EventEditorScreen> {
   final _titleController = TextEditingController();
+  final _titleFocusNode = FocusNode();
   final _notesController = TextEditingController();
   late DateTime _date;
   TimeOfDay? _time;
   late Set<String> _selectedMemberIds;
   int? _reminderMinutesBefore;
+  EventRecurrence _recurrence = EventRecurrence.none;
+  bool _allDay = false;
   bool _isSaving = false;
 
   @override
@@ -75,6 +79,8 @@ class _EventEditorScreenState extends ConsumerState<EventEditorScreen> {
     _date = existing?.date ?? widget.initialDate;
     _selectedMemberIds = {...(existing?.memberIds ?? const <String>[])};
     _reminderMinutesBefore = existing?.reminderMinutesBefore;
+    _recurrence = existing?.recurrence ?? EventRecurrence.none;
+    _allDay = existing?.allDay ?? false;
     final existingTime = existing?.time;
     if (existingTime != null) {
       final parts = existingTime.split(':');
@@ -90,6 +96,7 @@ class _EventEditorScreenState extends ConsumerState<EventEditorScreen> {
   @override
   void dispose() {
     _titleController.dispose();
+    _titleFocusNode.dispose();
     _notesController.dispose();
     super.dispose();
   }
@@ -173,11 +180,17 @@ class _EventEditorScreenState extends ConsumerState<EventEditorScreen> {
 
   Future<void> _save() async {
     final title = _titleController.text.trim();
-    if (title.isEmpty) return;
+    if (title.isEmpty) {
+      _titleFocusNode.requestFocus();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please add a title for this event.')),
+      );
+      return;
+    }
     setState(() => _isSaving = true);
     final repo = ref.read(calendarRepositoryProvider);
     final myMembership = ref.read(myMembershipProvider).valueOrNull;
-    final timeString = _time == null
+    final timeString = (_allDay || _time == null)
         ? null
         : '${_time!.hour.toString().padLeft(2, '0')}:${_time!.minute.toString().padLeft(2, '0')}';
     try {
@@ -193,9 +206,16 @@ class _EventEditorScreenState extends ConsumerState<EventEditorScreen> {
               : _notesController.text.trim(),
           memberIds: _selectedMemberIds.toList(),
           reminderMinutesBefore: _reminderMinutesBefore,
+          createdBy: myMembership?.id,
+          recurrence: _recurrence,
+          allDay: _allDay,
           createdAt: DateTime.now(),
         );
         await repo.createEvent(event);
+        await Analytics.logEvent(
+          'event_created',
+          parameters: {'recurring': _recurrence != EventRecurrence.none},
+        );
         if (myMembership != null) {
           await ref
               .read(activityRepositoryProvider)
@@ -221,6 +241,8 @@ class _EventEditorScreenState extends ConsumerState<EventEditorScreen> {
               : _notesController.text.trim(),
           'member_ids': _selectedMemberIds.toList(),
           'reminder_minutes_before': _reminderMinutesBefore,
+          'recurrence': _recurrence.name,
+          'all_day': _allDay,
         });
         if (myMembership != null) {
           await ref
@@ -259,9 +281,7 @@ class _EventEditorScreenState extends ConsumerState<EventEditorScreen> {
         title: Text(widget.existing == null ? 'New Event' : 'Edit Event'),
         actions: [
           TextButton(
-            onPressed: (_titleController.text.trim().isEmpty || _isSaving)
-                ? null
-                : _save,
+            onPressed: _isSaving ? null : _save,
             child: Text(_isSaving ? 'Saving...' : 'Save'),
           ),
         ],
@@ -275,11 +295,12 @@ class _EventEditorScreenState extends ConsumerState<EventEditorScreen> {
                 children: [
                   TextField(
                     controller: _titleController,
+                    focusNode: _titleFocusNode,
                     style: Theme.of(
                       context,
                     ).textTheme.displayMedium?.copyWith(fontSize: 34),
                     decoration: const InputDecoration(
-                      hintText: 'Title',
+                      hintText: 'Title *',
                       fillColor: Colors.transparent,
                       contentPadding: EdgeInsets.symmetric(
                         horizontal: 0,
@@ -302,22 +323,63 @@ class _EventEditorScreenState extends ConsumerState<EventEditorScreen> {
                         ),
                         const Divider(height: 1),
                         _EventSettingRow(
-                          icon: PhosphorIconsRegular.clock,
-                          label: _time == null
-                              ? 'Add time'
-                              : _time!.format(context),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (_time != null)
-                                IconButton(
-                                  onPressed: () => setState(() => _time = null),
-                                  icon: const Icon(PhosphorIconsRegular.x),
-                                ),
-                              const Icon(PhosphorIconsRegular.caretRight),
-                            ],
+                          icon: PhosphorIconsRegular.sun,
+                          label: 'All-day',
+                          trailing: Switch(
+                            value: _allDay,
+                            activeTrackColor: kinlyGreen,
+                            onChanged: (value) =>
+                                setState(() => _allDay = value),
                           ),
-                          onTap: _pickTime,
+                          onTap: () => setState(() => _allDay = !_allDay),
+                        ),
+                        if (!_allDay) ...[
+                          const Divider(height: 1),
+                          _EventSettingRow(
+                            icon: PhosphorIconsRegular.clock,
+                            label: _time == null
+                                ? 'Add time'
+                                : _time!.format(context),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (_time != null)
+                                  IconButton(
+                                    onPressed: () =>
+                                        setState(() => _time = null),
+                                    icon: const Icon(PhosphorIconsRegular.x),
+                                  ),
+                                const Icon(PhosphorIconsRegular.caretRight),
+                              ],
+                            ),
+                            onTap: _pickTime,
+                          ),
+                        ],
+                        const Divider(height: 1),
+                        _EventSettingRow(
+                          icon: PhosphorIconsRegular.repeat,
+                          label: 'Repeats',
+                          trailing: DropdownButtonHideUnderline(
+                            child: DropdownButton<EventRecurrence>(
+                              value: _recurrence,
+                              borderRadius: BorderRadius.circular(20),
+                              items: EventRecurrence.values
+                                  .map(
+                                    (r) => DropdownMenuItem(
+                                      value: r,
+                                      child: Text(
+                                        r == EventRecurrence.none
+                                            ? 'Never'
+                                            : r.name,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (value) =>
+                                  setState(() => _recurrence = value!),
+                            ),
+                          ),
+                          onTap: () {},
                         ),
                         const Divider(height: 1),
                         _EventSettingRow(
@@ -429,9 +491,7 @@ class _EventEditorScreenState extends ConsumerState<EventEditorScreen> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
               child: PremiumActionButton(
                 label: _isSaving ? 'Saving...' : 'Save Event',
-                onPressed: (_titleController.text.trim().isEmpty || _isSaving)
-                    ? null
-                    : _save,
+                onPressed: _isSaving ? null : _save,
               ),
             ),
           ],

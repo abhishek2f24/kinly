@@ -25,6 +25,8 @@ class Moment {
     required this.targetDate,
     required this.recurring,
     this.createdBy,
+    this.taggedMemberId,
+    this.customMessage,
     required this.createdAt,
   });
 
@@ -35,6 +37,15 @@ class Moment {
   final DateTime targetDate;
   final bool recurring;
   final String? createdBy;
+
+  /// Family member this moment is about (e.g. whose birthday it is), so a
+  /// custom message can be shown/reminded for them on the day.
+  final String? taggedMemberId;
+
+  /// Custom message to show instead of the generic reminder text, e.g.
+  /// "Happy Birthday!!".
+  final String? customMessage;
+
   final DateTime createdAt;
 
   factory Moment.fromMap(Map<String, dynamic> map) {
@@ -46,6 +57,8 @@ class Moment {
       targetDate: DateTime.parse(map['target_date'] as String),
       recurring: map['recurring'] as bool? ?? false,
       createdBy: map['created_by'] as String?,
+      taggedMemberId: map['tagged_member_id'] as String?,
+      customMessage: map['custom_message'] as String?,
       createdAt: DateTime.parse(map['created_at'] as String),
     );
   }
@@ -58,6 +71,8 @@ class Moment {
       'target_date': _dateOnly(targetDate),
       'recurring': recurring,
       'created_by': createdBy,
+      'tagged_member_id': taggedMemberId,
+      'custom_message': customMessage,
     };
   }
 

@@ -1,66 +1,207 @@
 import 'package:flutter/material.dart';
+import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../core/premium_widgets.dart';
 import '../../../core/theme.dart';
+import '../data/billing_service.dart';
 
-/// "Go ad-free" entry point. Real Play Billing wiring (product IDs, purchase
-/// flow, receipt validation) depends on product IDs that haven't been
-/// created yet in Play Console, so this screen presents placeholder pricing
-/// and defers checkout with a "coming soon" message rather than faking a
-/// purchase flow.
-class GoAdFreeScreen extends StatelessWidget {
+/// Premium plans screen, wired to real Google Play Billing via
+/// [BillingService]. See that file's header comment for the two setup steps
+/// only doable from your own Play Console / Supabase Dashboard access
+/// (creating the subscription products, and — recommended before scale —
+/// server-side receipt verification). Until those products exist in Play
+/// Console, this screen falls back to a clear "not available yet" state
+/// instead of a broken purchase button.
+class GoAdFreeScreen extends StatefulWidget {
   const GoAdFreeScreen({super.key});
 
-  void _showComingSoon(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'Subscriptions coming soon — pricing and checkout are being finalized.',
-        ),
-      ),
+  @override
+  State<GoAdFreeScreen> createState() => _GoAdFreeScreenState();
+}
+
+class _GoAdFreeScreenState extends State<GoAdFreeScreen> {
+  bool _loading = true;
+  bool _storeAvailable = false;
+  Map<String, ProductDetails> _products = {};
+  bool _purchaseInFlight = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    BillingService.instance.startListening(
+      onEntitlementGranted: (tier) {
+        if (!mounted) return;
+        setState(() => _purchaseInFlight = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              tier == 'family'
+                  ? 'Premium activated — enjoy!'
+                  : 'Plus activated — enjoy!',
+            ),
+          ),
+        );
+      },
+      onError: (error) {
+        if (!mounted) return;
+        setState(() => _purchaseInFlight = false);
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error)));
+      },
     );
+  }
+
+  Future<void> _load() async {
+    final available = await BillingService.instance.isAvailable();
+    final products = available
+        ? await BillingService.instance.queryProducts()
+        : const <ProductDetails>[];
+    if (!mounted) return;
+    setState(() {
+      _storeAvailable = available && products.isNotEmpty;
+      _products = {for (final p in products) p.id: p};
+      _loading = false;
+    });
+  }
+
+  Future<void> _buy(String productId) async {
+    final product = _products[productId];
+    if (product == null) return;
+    setState(() => _purchaseInFlight = true);
+    try {
+      await BillingService.instance.buy(product);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _purchaseInFlight = false);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not start purchase: $e')));
+    }
+  }
+
+  @override
+  void dispose() {
+    BillingService.instance.dispose();
+    super.dispose();
+  }
+
+  String _priceFor(String productId, String fallback) {
+    return _products[productId]?.price ?? fallback;
   }
 
   @override
   Widget build(BuildContext context) {
     return PremiumScaffold(
-      appBar: AppBar(title: const Text('Go ad-free')),
+      appBar: AppBar(
+        title: const Text('Premium'),
+        actions: [
+          IconButton(
+            tooltip: 'Restore purchases',
+            icon: const Icon(PhosphorIconsRegular.arrowClockwise),
+            onPressed: () => BillingService.instance.restorePurchases(),
+          ),
+        ],
+      ),
       child: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
-          children: [
-            const PremiumPageTitle(
-              title: 'Enjoy Kinly without ads',
-              subtitle:
-                  'Choose a plan below. Family plans remove ads for every '
-                  'member of your family; Personal plans remove ads only for '
-                  'you.',
-            ),
-            const SizedBox(height: 20),
-            _PlanCard(
-              icon: PhosphorIconsRegular.userCircle,
-              title: 'Personal',
-              subtitle: 'Removes ads for just your own account.',
-              monthlyPrice:
-                  '₹99/mo — pricing set once Play Billing is configured',
-              yearlyPrice:
-                  '₹899/yr — pricing set once Play Billing is configured',
-              onContinue: () => _showComingSoon(context),
-            ),
-            const SizedBox(height: 16),
-            _PlanCard(
-              icon: PhosphorIconsRegular.usersThree,
-              title: 'Family',
-              subtitle: 'Removes ads for every member of your family.',
-              monthlyPrice:
-                  '₹199/mo — pricing set once Play Billing is configured',
-              yearlyPrice:
-                  '₹1,799/yr — pricing set once Play Billing is configured',
-              onContinue: () => _showComingSoon(context),
-            ),
-          ],
-        ),
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : ListView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+                children: [
+                  const PremiumPageTitle(
+                    title: 'Get more out of Kinly',
+                    subtitle: 'Pick the plan that fits your family.',
+                  ),
+                  if (!_storeAvailable) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: kinlyMist,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Text(
+                        'Subscriptions aren\'t available yet on this build — pricing below is a preview.',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
+                  _PlanCard(
+                    emoji: '🆓',
+                    title: 'FREE',
+                    price: 'Free forever',
+                    features: const [
+                      'Calendar, Events, Todos, Bills (core features)',
+                      'Member avatars across app',
+                      'Day & basic calendar views',
+                      'Realtime sync (standard reliability)',
+                      '5 photos/month upload',
+                      'Max 10 photos per event',
+                      'Compressed image quality',
+                      'Ads included',
+                      'Basic activity & collaboration',
+                    ],
+                    buttonLabel: 'Current plan',
+                    onContinue: null,
+                  ),
+                  const SizedBox(height: 16),
+                  _PlanCard(
+                    emoji: '🟡',
+                    title: 'PLUS',
+                    price: _priceFor(BillingService.kPlusMonthlyId, '₹99/month'),
+                    features: const [
+                      'Everything in FREE',
+                      'No ads',
+                      'Unlimited events & todos',
+                      '50 photos/month upload',
+                      'Better image quality',
+                      'Improved realtime sync stability',
+                      'Early access to Moments countdown (Dashboard)',
+                      'Early access to Bills/EMI tracker (Dashboard + More)',
+                      'Enhanced family coordination experience',
+                    ],
+                    buttonLabel: _purchaseInFlight
+                        ? 'Processing...'
+                        : 'Upgrade to Plus',
+                    onContinue: (!_storeAvailable || _purchaseInFlight)
+                        ? null
+                        : () => _buy(BillingService.kPlusMonthlyId),
+                  ),
+                  const SizedBox(height: 16),
+                  _PlanCard(
+                    emoji: '🔵',
+                    title: 'PREMIUM',
+                    price: _priceFor(
+                      BillingService.kPremiumMonthlyId,
+                      '₹999/month',
+                    ),
+                    features: const [
+                      'Everything in PLUS',
+                      '500 photos/month upload',
+                      'Original image quality',
+                      'Unlimited events, todos, and usage',
+                      'Premium support',
+                      'Shared whiteboard (Dashboard + full screen)',
+                      'Photo gallery (More)',
+                      'Documents vault (More)',
+                      'Group chat (More)',
+                      'External calendar sync (Google, etc.) — coming soon',
+                      'Highest reliability & performance tier',
+                    ],
+                    buttonLabel: _purchaseInFlight
+                        ? 'Processing...'
+                        : 'Upgrade to Premium',
+                    onContinue: (!_storeAvailable || _purchaseInFlight)
+                        ? null
+                        : () => _buy(BillingService.kPremiumMonthlyId),
+                    highlighted: true,
+                  ),
+                ],
+              ),
       ),
     );
   }
@@ -68,58 +209,78 @@ class GoAdFreeScreen extends StatelessWidget {
 
 class _PlanCard extends StatelessWidget {
   const _PlanCard({
-    required this.icon,
+    required this.emoji,
     required this.title,
-    required this.subtitle,
-    required this.monthlyPrice,
-    required this.yearlyPrice,
+    required this.price,
+    required this.features,
+    required this.buttonLabel,
     required this.onContinue,
+    this.highlighted = false,
   });
 
-  final IconData icon;
+  final String emoji;
   final String title;
-  final String subtitle;
-  final String monthlyPrice;
-  final String yearlyPrice;
-  final VoidCallback onContinue;
+  final String price;
+  final List<String> features;
+  final String buttonLabel;
+  final VoidCallback? onContinue;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context) {
     return PremiumListCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: kinlyMist,
-                  borderRadius: BorderRadius.circular(16),
+      child: Container(
+        decoration: highlighted
+            ? BoxDecoration(
+                border: Border.all(color: kinlyGreen, width: 1.5),
+                borderRadius: BorderRadius.circular(20),
+              )
+            : null,
+        padding: highlighted ? const EdgeInsets.all(12) : EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(emoji, style: const TextStyle(fontSize: 24)),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
                 ),
-                child: Icon(icon, color: kinlyGreenDeep),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(price, style: Theme.of(context).textTheme.bodyMedium),
+            const SizedBox(height: 14),
+            ...features.map(
+              (f) => Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: Theme.of(context).textTheme.titleLarge),
-                    const SizedBox(height: 2),
-                    Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
+                    const Icon(
+                      PhosphorIconsRegular.checkCircle,
+                      size: 16,
+                      color: kinlyGreenDeep,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        f,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
                   ],
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Text(monthlyPrice, style: Theme.of(context).textTheme.bodyMedium),
-          const SizedBox(height: 6),
-          Text(yearlyPrice, style: Theme.of(context).textTheme.bodyMedium),
-          const SizedBox(height: 16),
-          PremiumActionButton(label: 'Continue', onPressed: onContinue),
-        ],
+            ),
+            const SizedBox(height: 10),
+            PremiumActionButton(label: buttonLabel, onPressed: onContinue),
+          ],
+        ),
       ),
     );
   }

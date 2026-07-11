@@ -26,6 +26,7 @@ class FamilyDocument {
     this.fileType,
     required this.theme,
     required this.visibility,
+    this.fileSizeBytes = 0,
     required this.createdAt,
   });
 
@@ -37,6 +38,7 @@ class FamilyDocument {
   final String? fileType;
   final DocumentTheme theme;
   final DocumentVisibility visibility;
+  final int fileSizeBytes;
   final DateTime createdAt;
 
   factory FamilyDocument.fromMap(Map<String, dynamic> map) {
@@ -49,6 +51,7 @@ class FamilyDocument {
       fileType: map['file_type'] as String?,
       theme: documentThemeFromString(map['theme'] as String),
       visibility: documentVisibilityFromString(map['visibility'] as String),
+      fileSizeBytes: (map['file_size_bytes'] as num?)?.toInt() ?? 0,
       createdAt: DateTime.parse(map['created_at'] as String),
     );
   }
@@ -62,6 +65,7 @@ class FamilyDocument {
       'file_type': fileType,
       'theme': theme.name,
       'visibility': visibility.name,
+      'file_size_bytes': fileSizeBytes,
     };
   }
 }

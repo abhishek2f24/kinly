@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import '../../../core/auth_error.dart';
 import '../../../core/premium_widgets.dart';
 import 'auth_providers.dart';
 
@@ -43,7 +44,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             password: _passwordController.text,
           );
     } catch (e) {
-      setState(() => _errorMessage = e.toString());
+      setState(() => _errorMessage = friendlyAuthErrorMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
@@ -55,9 +56,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       await ref.read(authRepositoryProvider).signInWithGoogle();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Error: ${e.toString()}')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(friendlyAuthErrorMessage(e))),
+        );
       }
     }
   }
@@ -68,9 +69,9 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       await ref.read(authRepositoryProvider).signInWithFacebook();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Error: ${e.toString()}')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(friendlyAuthErrorMessage(e))),
+        );
       }
     }
   }
@@ -109,7 +110,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                 );
               } catch (e) {
                 messenger.showSnackBar(
-                  SnackBar(content: Text('Error: ${e.toString()}')),
+                  SnackBar(content: Text(friendlyAuthErrorMessage(e))),
                 );
               }
             },

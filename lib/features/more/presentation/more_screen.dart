@@ -18,8 +18,8 @@ class MoreScreen extends ConsumerWidget {
     const primaryItems = [
       (
         icon: PhosphorIconsRegular.sparkle,
-        title: 'Go ad-free',
-        subtitle: 'Remove ads for you or your whole family',
+        title: 'Premium',
+        subtitle: 'Unlock Plus and Premium plans for your family',
         route: '/go-ad-free',
       ),
       (
@@ -39,6 +39,12 @@ class MoreScreen extends ConsumerWidget {
         title: 'Expenses',
         subtitle: 'Shared spending, balances, and settle-up notes',
         route: '/expenses',
+      ),
+      (
+        icon: PhosphorIconsRegular.pencilSimpleLine,
+        title: 'Whiteboard',
+        subtitle: 'A shared sketch pad for quick notes and doodles',
+        route: '/whiteboard',
       ),
       (
         icon: PhosphorIconsRegular.confetti,
@@ -101,7 +107,7 @@ class MoreScreen extends ConsumerWidget {
         icon: PhosphorIconsRegular.question,
         title: 'Help',
         subtitle: 'Tips, support, and guidance',
-        route: '',
+        route: '/help',
       ),
     ];
 

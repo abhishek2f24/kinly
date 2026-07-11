@@ -11,17 +11,31 @@ import '../../../core/theme.dart';
 import '../../../core/undo_dismissible.dart';
 import '../../family/presentation/family_providers.dart';
 import '../domain/moment.dart';
+import 'moment_detail_screen.dart';
 import 'moments_providers.dart';
 
 /// 9 AM local time is used as the fixed reminder time for moments.
-Future<void> _scheduleMomentReminder(Moment moment) async {
+Future<void> _scheduleMomentReminder(Moment moment, WidgetRef ref) async {
   // v1 limitation: only the next occurrence is scheduled for recurring
   // moments, not a full recurring-reschedule chain.
   final next = nextOccurrence(moment.targetDate, moment.recurring, DateTime.now());
+  final taggedName = moment.taggedMemberId == null
+      ? null
+      : ref
+          .read(familyMembersProvider)
+          .valueOrNull
+          ?.where((m) => m.id == moment.taggedMemberId)
+          .map((m) => m.displayName)
+          .cast<String?>()
+          .firstOrNull;
+  final body = moment.customMessage ??
+      (taggedName != null
+          ? 'Today is ${moment.title} — wish $taggedName!'
+          : 'Today is ${moment.title}.');
   await LocalReminders.instance.scheduleReminder(
     id: LocalReminders.idFromUuid(moment.id),
     title: '${moment.icon} ${moment.title} is today!',
-    body: 'Today is ${moment.title}.',
+    body: body,
     scheduledDate: DateTime(next.year, next.month, next.day, 9),
   );
 }
@@ -45,12 +59,14 @@ class MomentCountdown {
     required this.months,
     required this.days,
     required this.hours,
+    required this.minutes,
     required this.isPast,
   });
 
   final int months;
   final int days;
   final int hours;
+  final int minutes;
   final bool isPast;
 }
 
@@ -82,10 +98,12 @@ MomentCountdown _computeCountdown(DateTime now, DateTime target) {
   final remaining = to.difference(cursor);
   final days = remaining.inDays;
   final hours = remaining.inHours - (days * 24);
+  final minutes = remaining.inMinutes - (remaining.inHours * 60);
   return MomentCountdown(
     months: months,
     days: days,
     hours: hours,
+    minutes: minutes,
     isPast: past,
   );
 }
@@ -118,11 +136,18 @@ String momentCountdownLabel(Moment moment, DateTime now) {
   return 'in ${parts.join(' ')}';
 }
 
-class MomentsScreen extends ConsumerWidget {
+class MomentsScreen extends ConsumerStatefulWidget {
   const MomentsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MomentsScreen> createState() => _MomentsScreenState();
+}
+
+class _MomentsScreenState extends ConsumerState<MomentsScreen> {
+  final Set<String> _pendingDeleteIds = {};
+
+  @override
+  Widget build(BuildContext context) {
     final momentsAsync = ref.watch(momentsStreamProvider);
     final membership = ref.watch(myMembershipProvider).valueOrNull;
 
@@ -140,7 +165,10 @@ class MomentsScreen extends ConsumerWidget {
               label: const Text('New Moment'),
             ),
       child: momentsAsync.when(
-        data: (moments) {
+        data: (allMoments) {
+          final moments = allMoments
+              .where((m) => !_pendingDeleteIds.contains(m.id))
+              .toList();
           if (moments.isEmpty) {
             return EmptyStatePanel(
               title: 'No moments yet',
@@ -174,7 +202,7 @@ class MomentsScreen extends ConsumerWidget {
                 crossAxisCount: 2,
                 mainAxisSpacing: 14,
                 crossAxisSpacing: 14,
-                childAspectRatio: 0.92,
+                childAspectRatio: 0.78,
               ),
               itemCount: sorted.length + 1,
               itemBuilder: (context, index) {
@@ -184,7 +212,17 @@ class MomentsScreen extends ConsumerWidget {
                   );
                 }
                 final moment = sorted[index - 1];
-                return _MomentCard(moment: moment);
+                return _MomentCard(
+                  moment: moment,
+                  onSwipeDelete: () {
+                    setState(() => _pendingDeleteIds.add(moment.id));
+                  },
+                  onUndoDelete: () {
+                    if (mounted) {
+                      setState(() => _pendingDeleteIds.remove(moment.id));
+                    }
+                  },
+                );
               },
             ),
           );
@@ -207,37 +245,43 @@ class MomentsScreen extends ConsumerWidget {
 }
 
 class _MomentCard extends ConsumerWidget {
-  const _MomentCard({required this.moment});
+  const _MomentCard({
+    required this.moment,
+    required this.onSwipeDelete,
+    required this.onUndoDelete,
+  });
 
   final Moment moment;
+  final VoidCallback onSwipeDelete;
+  final VoidCallback onUndoDelete;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = DateTime.now();
-    final label = momentCountdownLabel(moment, now);
+    final target = nextOccurrence(moment.targetDate, moment.recurring, now);
+    final countdown = _computeCountdown(now, target);
 
     return UndoDismissible(
       dismissibleKey: ValueKey(moment.id),
       message: 'Moment deleted.',
-      onDismissedImmediately: () {},
+      onDismissedImmediately: onSwipeDelete,
       onConfirmedDismiss: () {
         ref.read(momentsRepositoryProvider).deleteMoment(moment.id);
       },
-      onUndo: () {},
+      onUndo: onUndoDelete,
       child: PremiumListCard(
         child: InkWell(
           borderRadius: BorderRadius.circular(24),
-          onTap: () => showMomentFormSheet(
-            context,
-            ref,
-            familyId: moment.familyId,
-            existing: moment,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => MomentDetailScreen(moment: moment),
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(moment.icon, style: const TextStyle(fontSize: 40)),
-              const SizedBox(height: 10),
+              Text(moment.icon, style: const TextStyle(fontSize: 30)),
+              const SizedBox(height: 6),
               Text(
                 moment.title,
                 maxLines: 2,
@@ -245,12 +289,22 @@ class _MomentCard extends ConsumerWidget {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const Spacer(),
-              Text(
-                label,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleMedium?.copyWith(color: kinlyGreenDeep),
-              ),
+              if (countdown.isPast && !moment.recurring)
+                Text(
+                  momentCountdownLabel(moment, now),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleMedium?.copyWith(color: kinlyGreenDeep),
+                )
+              else
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _MiniStat(value: countdown.days, label: 'D'),
+                    _MiniStat(value: countdown.hours, label: 'H'),
+                    _MiniStat(value: countdown.minutes, label: 'M'),
+                  ],
+                ),
               const SizedBox(height: 4),
               Text(
                 DateFormat.yMMMd().format(moment.targetDate),
@@ -268,6 +322,41 @@ class _MomentCard extends ConsumerWidget {
         ),
       ),
     ).animate().fadeIn(duration: 200.ms).slideY(begin: 0.05, end: 0);
+  }
+}
+
+/// A single Days/Hours/Minutes stat, guaranteed to stay on one line
+/// (FittedBox scales the number down rather than wrapping/overflowing)
+/// regardless of value length or how narrow the grid card is.
+class _MiniStat extends StatelessWidget {
+  const _MiniStat({required this.value, required this.label});
+
+  final int value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            '$value',
+            maxLines: 1,
+            softWrap: false,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: kinlyGreenDeep,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        Text(
+          label,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    );
   }
 }
 
@@ -300,10 +389,12 @@ class _MomentFormSheetState extends ConsumerState<MomentFormSheet> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _titleController;
   late final TextEditingController _iconController;
+  late final TextEditingController _messageController;
   DateTime _targetDate = DateTime.now();
   bool _recurring = false;
   bool _isSaving = false;
   String? _errorMessage;
+  String? _taggedMemberId;
 
   @override
   void initState() {
@@ -311,14 +402,19 @@ class _MomentFormSheetState extends ConsumerState<MomentFormSheet> {
     final existing = widget.existing;
     _titleController = TextEditingController(text: existing?.title ?? '');
     _iconController = TextEditingController(text: existing?.icon ?? '🎉');
+    _messageController = TextEditingController(
+      text: existing?.customMessage ?? '',
+    );
     _targetDate = existing?.targetDate ?? DateTime.now();
     _recurring = existing?.recurring ?? false;
+    _taggedMemberId = existing?.taggedMemberId;
   }
 
   @override
   void dispose() {
     _titleController.dispose();
     _iconController.dispose();
+    _messageController.dispose();
     super.dispose();
   }
 
@@ -335,6 +431,9 @@ class _MomentFormSheetState extends ConsumerState<MomentFormSheet> {
         ? '🎉'
         : _iconController.text.trim();
     try {
+      final customMessage = _messageController.text.trim().isEmpty
+          ? null
+          : _messageController.text.trim();
       if (widget.existing == null) {
         final moment = Moment(
           id: const Uuid().v4(),
@@ -344,16 +443,20 @@ class _MomentFormSheetState extends ConsumerState<MomentFormSheet> {
           targetDate: _targetDate,
           recurring: _recurring,
           createdBy: myMembership?.id,
+          taggedMemberId: _taggedMemberId,
+          customMessage: customMessage,
           createdAt: DateTime.now(),
         );
         await repo.createMoment(moment);
-        await _scheduleMomentReminder(moment);
+        await _scheduleMomentReminder(moment, ref);
       } else {
         await repo.updateMoment(widget.existing!.id, {
           'title': title,
           'icon': icon,
           'target_date': _dateOnlyString(_targetDate),
           'recurring': _recurring,
+          'tagged_member_id': _taggedMemberId,
+          'custom_message': customMessage,
         });
         // Re-schedule under the same stable id so editing replaces (not
         // duplicates) the previously scheduled reminder.
@@ -366,8 +469,11 @@ class _MomentFormSheetState extends ConsumerState<MomentFormSheet> {
             targetDate: _targetDate,
             recurring: _recurring,
             createdBy: widget.existing!.createdBy,
+            taggedMemberId: _taggedMemberId,
+            customMessage: customMessage,
             createdAt: widget.existing!.createdAt,
           ),
+          ref,
         );
       }
       if (mounted) Navigator.of(context).pop();
@@ -459,6 +565,44 @@ class _MomentFormSheetState extends ConsumerState<MomentFormSheet> {
                     onChanged: (value) => setState(() => _recurring = value),
                   ),
                 ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text('Who is this about?', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Consumer(
+              builder: (context, ref, _) {
+                final members =
+                    ref.watch(familyMembersProvider).valueOrNull ?? const [];
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Nobody in particular'),
+                      selected: _taggedMemberId == null,
+                      onSelected: (_) =>
+                          setState(() => _taggedMemberId = null),
+                    ),
+                    ...members.map(
+                      (member) => ChoiceChip(
+                        label: Text(member.displayName),
+                        selected: _taggedMemberId == member.id,
+                        onSelected: (_) =>
+                            setState(() => _taggedMemberId = member.id),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _messageController,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Custom message (optional)',
+                hintText: 'e.g. Happy Birthday!! 🎉',
               ),
             ),
             if (_errorMessage != null) ...[

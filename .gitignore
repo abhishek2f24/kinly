@@ -52,3 +52,4 @@ app.*.map.json
 *.pem
 .env
 .env.*
+dart_defines.json

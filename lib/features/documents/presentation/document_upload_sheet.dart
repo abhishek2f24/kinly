@@ -1,8 +1,10 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/premium_widgets.dart';
+import '../../../core/quota_exception.dart';
 import '../../family/presentation/family_providers.dart';
 import '../domain/family_document.dart';
 import 'documents_providers.dart';
@@ -42,11 +44,13 @@ class _DocumentUploadSheetState extends ConsumerState<_DocumentUploadSheet> {
   DocumentVisibility _visibility = DocumentVisibility.family;
   bool _isSaving = false;
   String? _errorMessage;
+  bool _isQuotaError = false;
 
   Future<void> _save() async {
     setState(() {
       _isSaving = true;
       _errorMessage = null;
+      _isQuotaError = false;
     });
     try {
       final membership = ref.read(myMembershipProvider).valueOrNull;
@@ -64,7 +68,14 @@ class _DocumentUploadSheetState extends ConsumerState<_DocumentUploadSheet> {
           );
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
-      if (mounted) setState(() => _errorMessage = 'Could not upload: $e');
+      if (mounted) {
+        setState(() {
+          _isQuotaError = isQuotaExceededError(e);
+          _errorMessage = _isQuotaError
+              ? quotaExceededMessage(e)
+              : 'Could not upload: $e';
+        });
+      }
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -127,6 +138,16 @@ class _DocumentUploadSheetState extends ConsumerState<_DocumentUploadSheet> {
                 color: const Color(0xFFC95F5F),
               ),
             ),
+            if (_isQuotaError) ...[
+              const SizedBox(height: 10),
+              FilledButton(
+                onPressed: () {
+                  Navigator.of(context).pop(false);
+                  context.push('/go-ad-free');
+                },
+                child: const Text('Upgrade to Family plan'),
+              ),
+            ],
           ],
           const SizedBox(height: 16),
         ],

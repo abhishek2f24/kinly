@@ -1,24 +1,41 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
+import 'core/analytics.dart';
 import 'core/local_reminders.dart';
 import 'core/notifications/notification_providers.dart';
 import 'core/realtime_lifecycle.dart';
 import 'core/router.dart';
 import 'core/supabase_client.dart';
 import 'core/theme.dart';
+import 'features/auth/presentation/auth_providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  var firebaseReady = false;
   try {
     await Firebase.initializeApp();
+    firebaseReady = true;
   } catch (e) {
     // Falls through without push notifications when google-services.json /
     // GoogleService-Info.plist hasn't been added to the platform projects
     // yet, so local dev without Firebase configured doesn't crash.
     debugPrint('Firebase.initializeApp() failed, continuing without it: $e');
+  }
+  if (firebaseReady) {
+    try {
+      FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
+      PlatformDispatcher.instance.onError = (error, stack) {
+        FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+        return true;
+      };
+    } catch (e) {
+      debugPrint('Crashlytics setup failed, continuing without it: $e');
+    }
   }
   try {
     await MobileAds.instance.initialize();
@@ -94,6 +111,9 @@ class KinlyApp extends ConsumerWidget {
     // it registers a token as soon as a user signs in (see
     // notification_providers.dart).
     ref.watch(fcmRegistrationProvider);
+    ref.listen(currentUserProvider, (_, user) {
+      Analytics.setUserId(user?.id);
+    });
     return MaterialApp.router(
       title: 'Kinly: Family Planner & Calendar',
       theme: appTheme,

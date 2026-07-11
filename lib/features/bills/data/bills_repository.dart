@@ -19,6 +19,18 @@ class BillsRepository {
         .map((rows) => rows.map(Bill.fromMap).toList());
   }
 
+  Stream<List<BillPayment>> watchPaymentHistory(String familyId) {
+    return _client
+        .from('bill_payments')
+        .stream(primaryKey: ['id'])
+        .eq('family_id', familyId)
+        .order('paid_at')
+        .map(
+          (rows) =>
+              rows.map(BillPayment.fromMap).toList().reversed.toList(),
+        );
+  }
+
   Future<void> createBill(Bill bill) async {
     await _client.from('bills').insert(bill.toInsertMap());
   }
@@ -27,13 +39,21 @@ class BillsRepository {
     await _client.from('bills').update(changes).eq('id', id);
   }
 
-  /// Marks a bill as paid. If it does not recur, the row is deleted. If it
-  /// recurs monthly/yearly, the due date is advanced by one recurrence
-  /// period instead of deleting the row.
-  Future<void> markPaid(String id) async {
+  /// Marks a bill as paid: records a row in `bill_payments` for history,
+  /// then either deletes the bill (non-recurring) or advances its due date
+  /// (recurring).
+  Future<void> markPaid(String id, {String? paidByMemberId}) async {
     final rows = await _client.from('bills').select().eq('id', id).limit(1);
     if (rows.isEmpty) return;
     final bill = Bill.fromMap(rows.first);
+
+    await _client.from('bill_payments').insert({
+      'bill_id': bill.id,
+      'family_id': bill.familyId,
+      'title': bill.title,
+      'amount': bill.amount,
+      'paid_by': paidByMemberId,
+    });
 
     if (bill.recurrence == BillRecurrence.none) {
       await deleteBill(id);

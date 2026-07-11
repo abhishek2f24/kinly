@@ -147,6 +147,15 @@ class FamilyRepository {
   Future<void> leaveFamily(String memberId) async {
     await _client.from('family_members').delete().eq('id', memberId);
   }
+
+  /// Promotes another family member to admin. Only callable by an existing
+  /// admin (enforced server-side by RLS, not just this client check).
+  Future<void> promoteToAdmin(String memberId) async {
+    await _client
+        .from('family_members')
+        .update({'role': MemberRole.admin.name})
+        .eq('id', memberId);
+  }
 }
 
 final familyRepository = FamilyRepository(supabase);

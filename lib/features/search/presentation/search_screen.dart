@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../core/premium_widgets.dart';
 import '../../../core/theme.dart';
 import '../../calendar/presentation/calendar_providers.dart';
+import '../../event_comments/presentation/event_detail_sheet.dart';
+import '../../expenses/presentation/expense_form_dialog.dart';
 import '../../expenses/presentation/expenses_providers.dart';
+import '../../family/presentation/family_providers.dart';
+import '../../shopping/presentation/shopping_form_dialog.dart';
 import '../../shopping/presentation/shopping_providers.dart';
+import '../../tasks/presentation/task_form_dialog.dart';
 import '../../tasks/presentation/tasks_providers.dart';
 
 class SearchScreen extends ConsumerStatefulWidget {
@@ -39,6 +43,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final tasks = ref.watch(tasksStreamProvider).valueOrNull ?? [];
     final shopping = ref.watch(shoppingItemsStreamProvider).valueOrNull ?? [];
     final expenses = ref.watch(expensesStreamProvider).valueOrNull ?? [];
+    final members = ref.watch(familyMembersProvider).valueOrNull ?? [];
 
     final matchedEvents = events
         .where((e) => _matches(e.title) || _matches(e.notes))
@@ -108,7 +113,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           if (e.time != null) e.time!,
                           if (e.notes != null) e.notes!,
                         ].join(' • '),
-                        onTap: () => context.go('/calendar'),
+                        onTap: () =>
+                            showEventDetailSheet(context, ref, event: e),
                       ),
                     )
                     .toList(),
@@ -128,7 +134,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           t.priority.name,
                           if (t.notes != null) t.notes!,
                         ].join(' • '),
-                        onTap: () => context.push('/tasks'),
+                        onTap: () => showTaskFormDialog(
+                          context,
+                          ref,
+                          familyId: t.familyId,
+                          existing: t,
+                        ),
                       ),
                     )
                     .toList(),
@@ -143,7 +154,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             : PhosphorIconsRegular.shoppingBagOpen,
                         title: i.name,
                         subtitle: '${i.category.name} • x${i.quantity}',
-                        onTap: () => context.push('/shopping'),
+                        onTap: () => showShoppingFormDialog(
+                          context,
+                          ref,
+                          familyId: i.familyId,
+                          existing: i,
+                        ),
                       ),
                     )
                     .toList(),
@@ -157,7 +173,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         title: e.description,
                         subtitle: DateFormat.yMMMd().format(e.createdAt),
                         trailing: Text('₹${e.amount.toStringAsFixed(2)}'),
-                        onTap: () => context.push('/expenses'),
+                        onTap: members.isEmpty
+                            ? null
+                            : () => showExpenseFormDialog(
+                                context,
+                                ref,
+                                familyId: e.familyId,
+                                members: members,
+                                existing: e,
+                              ),
                       ),
                     )
                     .toList(),

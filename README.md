@@ -63,7 +63,15 @@ coordinate tasks, shopping, expenses, and a calendar together in real time.
    ```
 
    If these are omitted, the app shows a friendly "Supabase not configured"
-   screen instead of crashing on launch.
+   screen instead of crashing on launch — including in **release APK/AAB
+   builds**, since `flutter build apk`/`flutter build appbundle` need the
+   same `--dart-define` flags as `flutter run`. To avoid forgetting this for
+   release builds, copy `dart_defines.json` (gitignored, not committed) with
+   the real values and build with:
+
+   ```sh
+   flutter build apk --release --dart-define-from-file=dart_defines.json
+   ```
 
 ## Running tests
 

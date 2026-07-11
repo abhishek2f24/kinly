@@ -66,21 +66,39 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     if (member == null) return;
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(PhosphorIconsRegular.camera),
-              title: const Text('Take photo'),
-              onTap: () => Navigator.of(sheetContext).pop(ImageSource.camera),
-            ),
-            ListTile(
-              leading: const Icon(PhosphorIconsRegular.image),
-              title: const Text('Choose from gallery'),
-              onTap: () => Navigator.of(sheetContext).pop(ImageSource.gallery),
-            ),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 12),
+                decoration: BoxDecoration(
+                  color: kinlyLine,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(PhosphorIconsRegular.camera),
+                title: const Text('Take photo'),
+                onTap: () =>
+                    Navigator.of(sheetContext).pop(ImageSource.camera),
+              ),
+              ListTile(
+                leading: const Icon(PhosphorIconsRegular.image),
+                title: const Text('Choose from gallery'),
+                onTap: () =>
+                    Navigator.of(sheetContext).pop(ImageSource.gallery),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -160,7 +178,12 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                       child: Stack(
                         clipBehavior: Clip.none,
                         children: [
-                          MemberAvatar(member: member, radius: 62),
+                          GestureDetector(
+                            onTap: _isUploadingAvatar
+                                ? null
+                                : _pickAndUploadAvatar,
+                            child: MemberAvatar(member: member, radius: 62),
+                          ),
                           if (_isUploadingAvatar)
                             Positioned.fill(
                               child: DecoratedBox(

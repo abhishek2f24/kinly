@@ -15,13 +15,18 @@ Future<void> showExpenseFormDialog(
   WidgetRef ref, {
   required String familyId,
   required List<FamilyMember> members,
+  Expense? existing,
 }) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
     backgroundColor: Colors.transparent,
-    builder: (_) => ExpenseFormSheet(familyId: familyId, members: members),
+    builder: (_) => ExpenseFormSheet(
+      familyId: familyId,
+      members: members,
+      existing: existing,
+    ),
   );
 }
 
@@ -30,10 +35,12 @@ class ExpenseFormSheet extends ConsumerStatefulWidget {
     super.key,
     required this.familyId,
     required this.members,
+    this.existing,
   });
 
   final String familyId;
   final List<FamilyMember> members;
+  final Expense? existing;
 
   @override
   ConsumerState<ExpenseFormSheet> createState() => _ExpenseFormSheetState();
@@ -52,12 +59,23 @@ class _ExpenseFormSheetState extends ConsumerState<ExpenseFormSheet> {
   @override
   void initState() {
     super.initState();
-    final myId = ref.read(myMembershipProvider).valueOrNull?.id;
-    _paidBy = (myId != null && widget.members.any((m) => m.id == myId))
-        ? myId
-        : (widget.members.isNotEmpty ? widget.members.first.id : null);
+    final existing = widget.existing;
+    if (existing != null) {
+      _descriptionController.text = existing.description;
+      _amountController.text = existing.amount.toString();
+      _paidBy = existing.paidBy;
+      _splitType = existing.splitType;
+    } else {
+      final myId = ref.read(myMembershipProvider).valueOrNull?.id;
+      _paidBy = (myId != null && widget.members.any((m) => m.id == myId))
+          ? myId
+          : (widget.members.isNotEmpty ? widget.members.first.id : null);
+    }
     for (final member in widget.members) {
-      _customControllers[member.id] = TextEditingController();
+      final share = existing?.shares[member.id];
+      _customControllers[member.id] = TextEditingController(
+        text: share == null ? '' : share.toString(),
+      );
     }
   }
 
@@ -102,28 +120,41 @@ class _ExpenseFormSheetState extends ConsumerState<ExpenseFormSheet> {
     });
     try {
       final description = _descriptionController.text.trim();
-      final expense = Expense(
-        id: const Uuid().v4(),
-        familyId: widget.familyId,
-        description: description,
-        amount: amount,
-        paidBy: _paidBy!,
-        splitType: _splitType,
-        shares: shares,
-        createdAt: DateTime.now(),
-      );
-      await ref.read(expensesRepositoryProvider).createExpense(expense);
       final myMembership = ref.read(myMembershipProvider).valueOrNull;
-      if (myMembership != null) {
-        await ref
-            .read(activityRepositoryProvider)
-            .logActivity(
-              familyId: widget.familyId,
-              actorMemberId: myMembership.id,
-              actionType: ActivityActionType.expenseAdded,
-              summary:
-                  '${myMembership.displayName} logged an expense: $description ₹${amount.toStringAsFixed(0)}',
-            );
+      if (widget.existing == null) {
+        final expense = Expense(
+          id: const Uuid().v4(),
+          familyId: widget.familyId,
+          description: description,
+          amount: amount,
+          paidBy: _paidBy!,
+          splitType: _splitType,
+          shares: shares,
+          createdAt: DateTime.now(),
+        );
+        await ref.read(expensesRepositoryProvider).createExpense(expense);
+        if (myMembership != null) {
+          await ref
+              .read(activityRepositoryProvider)
+              .logActivity(
+                familyId: widget.familyId,
+                actorMemberId: myMembership.id,
+                actionType: ActivityActionType.expenseAdded,
+                summary:
+                    '${myMembership.displayName} logged an expense: $description ₹${amount.toStringAsFixed(0)}',
+              );
+        }
+      } else {
+        await ref.read(expensesRepositoryProvider).updateExpense(
+          widget.existing!.id,
+          {
+            'description': description,
+            'amount': amount,
+            'paid_by': _paidBy,
+            'split_type': _splitType.name,
+            'shares': shares,
+          },
+        );
       }
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
@@ -136,7 +167,7 @@ class _ExpenseFormSheetState extends ConsumerState<ExpenseFormSheet> {
   @override
   Widget build(BuildContext context) {
     return PremiumSheetScaffold(
-      title: 'Add Expense',
+      title: widget.existing == null ? 'Add Expense' : 'Edit Expense',
       bottomAction: PremiumActionButton(
         label: _isSaving ? 'Saving...' : 'Save Expense',
         onPressed: _isSaving ? null : _save,
@@ -160,10 +191,12 @@ class _ExpenseFormSheetState extends ConsumerState<ExpenseFormSheet> {
                 decimal: true,
               ),
               decoration: const InputDecoration(hintText: 'Amount'),
-              validator: (value) =>
-                  (value == null || double.tryParse(value) == null)
-                  ? 'Enter a valid amount.'
-                  : null,
+              validator: (value) {
+                final parsed = value == null ? null : double.tryParse(value);
+                if (parsed == null) return 'Enter a valid amount.';
+                if (parsed <= 0) return 'Amount must be greater than 0.';
+                return null;
+              },
             ),
             const SizedBox(height: 14),
             DropdownButtonFormField<String>(

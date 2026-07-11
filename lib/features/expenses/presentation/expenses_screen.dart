@@ -93,6 +93,15 @@ class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
                       child: _ExpenseTile(
                         expense: expense,
                         payerName: memberNames[expense.paidBy] ?? 'Unknown',
+                        onTap: (membership == null || members.isEmpty)
+                            ? null
+                            : () => showExpenseFormDialog(
+                                context,
+                                ref,
+                                familyId: membership.familyId,
+                                members: members,
+                                existing: expense,
+                              ),
                         onSwipeDelete: () {
                           setState(() => _pendingDeleteIds.add(expense.id));
                         },
@@ -250,6 +259,7 @@ class _ExpenseTile extends ConsumerWidget {
   const _ExpenseTile({
     required this.expense,
     required this.payerName,
+    required this.onTap,
     required this.onSwipeDelete,
     required this.onConfirmedDelete,
     required this.onUndoDelete,
@@ -257,6 +267,7 @@ class _ExpenseTile extends ConsumerWidget {
 
   final Expense expense;
   final String payerName;
+  final VoidCallback? onTap;
   final VoidCallback onSwipeDelete;
   final VoidCallback onConfirmedDelete;
   final VoidCallback onUndoDelete;
@@ -273,11 +284,7 @@ class _ExpenseTile extends ConsumerWidget {
         padding: EdgeInsets.zero,
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Editing expenses coming soon')),
-            );
-          },
+          onTap: onTap,
           child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(

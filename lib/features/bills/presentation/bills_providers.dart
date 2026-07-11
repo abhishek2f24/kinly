@@ -14,6 +14,14 @@ final billsStreamProvider = StreamProvider<List<Bill>>((ref) {
   return ref.watch(billsRepositoryProvider).watchBills(membership.familyId);
 });
 
+final billPaymentHistoryProvider = StreamProvider<List<BillPayment>>((ref) {
+  final membership = ref.watch(myMembershipProvider).valueOrNull;
+  if (membership == null) return const Stream.empty();
+  return ref
+      .watch(billsRepositoryProvider)
+      .watchPaymentHistory(membership.familyId);
+});
+
 /// The 1-2 soonest upcoming bills by due date, across all bills visible to
 /// the current user. Used by the dashboard teaser card.
 final soonBillsProvider = Provider<List<Bill>>((ref) {

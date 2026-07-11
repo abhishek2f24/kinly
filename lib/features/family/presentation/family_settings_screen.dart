@@ -132,6 +132,9 @@ class FamilySettingsScreen extends ConsumerWidget {
                         (member) => _MemberRow(
                           member: member,
                           isYou: myMembership?.id == member.id,
+                          canPromote:
+                              myMembership?.role == MemberRole.admin &&
+                              member.role != MemberRole.admin,
                         ),
                       ),
                     ],
@@ -164,8 +167,12 @@ class FamilySettingsScreen extends ConsumerWidget {
                           title: 'Leave family',
                           subtitle: 'You can rejoin later with the invite code',
                           isDestructive: true,
-                          onTap: () =>
-                              _showLeaveSheet(context, ref, myMembership),
+                          onTap: () => _showLeaveSheet(
+                            context,
+                            ref,
+                            myMembership,
+                            members,
+                          ),
                         ),
                       ],
                     ],
@@ -195,7 +202,27 @@ class FamilySettingsScreen extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     FamilyMember member,
+    List<FamilyMember> members,
   ) {
+    final adminCount = members.where((m) => m.role == MemberRole.admin).length;
+    if (member.role == MemberRole.admin && adminCount <= 1) {
+      return showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text("You're the only admin"),
+          content: const Text(
+            'Please make another family member an admin before you leave, '
+            'so the family always has someone who can manage it.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+    }
     return showModalBottomSheet<void>(
       context: context,
       useSafeArea: true,
@@ -222,14 +249,52 @@ class FamilySettingsScreen extends ConsumerWidget {
   }
 }
 
-class _MemberRow extends StatelessWidget {
-  const _MemberRow({required this.member, required this.isYou});
+class _MemberRow extends ConsumerWidget {
+  const _MemberRow({
+    required this.member,
+    required this.isYou,
+    this.canPromote = false,
+  });
 
   final FamilyMember member;
   final bool isYou;
+  final bool canPromote;
+
+  Future<void> _confirmPromote(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Make admin?'),
+        content: Text(
+          '${member.displayName} will be able to manage family settings and promote other members.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Make admin'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await ref.read(familyRepositoryProvider).promoteToAdmin(member.id);
+      ref.invalidate(familyMembersProvider);
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not update role: $e')),
+        );
+      }
+    }
+  }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: Row(
@@ -271,6 +336,11 @@ class _MemberRow extends StatelessWidget {
               ],
             ),
           ),
+          if (canPromote)
+            TextButton(
+              onPressed: () => _confirmPromote(context, ref),
+              child: const Text('Make admin'),
+            ),
         ],
       ),
     );

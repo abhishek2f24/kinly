@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../../../core/premium_widgets.dart';
 import '../../../core/theme.dart';
 import '../../../core/undo_dismissible.dart';
+import '../../family/domain/family_member.dart';
 import '../../family/presentation/family_providers.dart';
 import '../domain/bill.dart';
 import 'bill_form_sheet.dart';
@@ -20,13 +22,32 @@ class BillsScreen extends ConsumerStatefulWidget {
 class _BillsScreenState extends ConsumerState<BillsScreen> {
   final Set<String> _pendingDeleteIds = {};
 
+  void _showPaymentHistorySheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const _PaymentHistorySheet(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final billsAsync = ref.watch(billsStreamProvider);
     final membership = ref.watch(myMembershipProvider).valueOrNull;
 
     return PremiumScaffold(
-      appBar: AppBar(title: const Text('Bills')),
+      appBar: AppBar(
+        title: const Text('Bills'),
+        actions: [
+          IconButton(
+            tooltip: 'Payment history',
+            icon: const Icon(PhosphorIconsRegular.clockCounterClockwise),
+            onPressed: () => _showPaymentHistorySheet(context),
+          ),
+        ],
+      ),
       floatingActionButton: membership == null
           ? null
           : FloatingActionButton.extended(
@@ -225,7 +246,10 @@ class _BillTileState extends ConsumerState<_BillTile> {
   Future<void> _markPaid() async {
     setState(() => _isMarkingPaid = true);
     try {
-      await ref.read(billsRepositoryProvider).markPaid(widget.bill.id);
+      final myId = ref.read(myMembershipProvider).valueOrNull?.id;
+      await ref
+          .read(billsRepositoryProvider)
+          .markPaid(widget.bill.id, paidByMemberId: myId);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -302,22 +326,116 @@ class _BillTileState extends ConsumerState<_BillTile> {
               ),
             ),
             const SizedBox(width: 10),
-            IconButton(
-              tooltip: 'Mark as paid',
-              onPressed: _isMarkingPaid ? null : _markPaid,
-              icon: _isMarkingPaid
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(
-                      PhosphorIconsRegular.checkCircle,
-                      color: kinlyGreen,
-                    ),
+            GestureDetector(
+              onTap: _isMarkingPaid ? null : _markPaid,
+              child: Tooltip(
+                message: 'Mark as paid',
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: const BoxDecoration(
+                    color: kinlyGreen,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Center(
+                    child: _isMarkingPaid
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(
+                            PhosphorIconsBold.check,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PaymentHistorySheet extends ConsumerWidget {
+  const _PaymentHistorySheet();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final historyAsync = ref.watch(billPaymentHistoryProvider);
+    final members = ref.watch(familyMembersProvider).valueOrNull ?? const <FamilyMember>[];
+    final memberNames = {for (final m in members) m.id: m.displayName};
+
+    return PremiumSheetScaffold(
+      title: 'Payment history',
+      child: historyAsync.when(
+        data: (payments) {
+          if (payments.isEmpty) {
+            return const EmptyStatePanel(
+              title: 'No payments yet',
+              body: 'Bills you mark as paid will show up here.',
+              icon: PhosphorIconsRegular.clockCounterClockwise,
+            );
+          }
+          return ListView.separated(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            itemCount: payments.length,
+            separatorBuilder: (_, _) => const SizedBox(height: 10),
+            itemBuilder: (context, index) {
+              final payment = payments[index];
+              final paidByName = payment.paidBy == null
+                  ? null
+                  : memberNames[payment.paidBy];
+              return PremiumListCard(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            payment.title,
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 3),
+                          Text(
+                            [
+                              DateFormat.yMMMd().format(payment.paidAt),
+                              if (paidByName != null) 'Paid by $paidByName',
+                            ].join(' · '),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    Text(
+                      '₹${payment.amount.toStringAsFixed(0)}',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ],
+                ),
+              );
+            },
+          );
+        },
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => const Center(
+          child: EmptyStatePanel(
+            title: 'Something went wrong',
+            body: 'Please check your connection and try again.',
+            icon: PhosphorIconsRegular.warning,
+          ),
         ),
       ),
     );

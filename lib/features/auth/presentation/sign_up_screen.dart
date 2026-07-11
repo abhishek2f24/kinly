@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import '../../../core/analytics.dart';
+import '../../../core/auth_error.dart';
 import '../../../core/premium_widgets.dart';
 import '../../../core/theme.dart';
 import 'auth_providers.dart';
@@ -61,9 +63,9 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
       await ref.read(authRepositoryProvider).signInWithGoogle();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Error: ${e.toString()}')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(friendlyAuthErrorMessage(e))),
+        );
       }
     }
   }
@@ -73,9 +75,9 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
       await ref.read(authRepositoryProvider).signInWithFacebook();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Error: ${e.toString()}')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(friendlyAuthErrorMessage(e))),
+        );
       }
     }
   }
@@ -87,19 +89,17 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
       _errorMessage = null;
       _infoMessage = null;
     });
+    final email = _emailController.text.trim();
     try {
       await ref
           .read(authRepositoryProvider)
-          .signUpWithEmail(
-            email: _emailController.text.trim(),
-            password: _passwordController.text,
-          );
-      setState(
-        () => _infoMessage =
-            'Account created. Check your inbox if email confirmation is enabled, then come back and sign in.',
-      );
+          .signUpWithEmail(email: email, password: _passwordController.text);
+      await Analytics.logEvent('sign_up', parameters: {'method': 'email'});
+      if (mounted) {
+        context.go('/check-email?email=${Uri.encodeComponent(email)}');
+      }
     } catch (e) {
-      setState(() => _errorMessage = e.toString());
+      setState(() => _errorMessage = friendlyAuthErrorMessage(e));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,7 +14,7 @@ import '../features/tasks/presentation/task_form_dialog.dart';
 import 'premium_widgets.dart';
 import 'theme.dart';
 
-class AppShell extends ConsumerWidget {
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key, required this.navigationShell});
 
   final StatefulNavigationShell navigationShell;
@@ -26,45 +27,75 @@ class AppShell extends ConsumerWidget {
   ];
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  DateTime? _lastBackPressAt;
+
+  @override
+  Widget build(BuildContext context) {
     final membership = ref.watch(myMembershipProvider).valueOrNull;
     final members = ref.watch(familyMembersProvider).valueOrNull ?? const [];
-    final isOnFirstTab = navigationShell.currentIndex == 0;
+    final isOnFirstTab = widget.navigationShell.currentIndex == 0;
 
     return PopScope(
-      canPop: isOnFirstTab,
+      canPop: false,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) return;
-        navigationShell.goBranch(0);
+        if (!isOnFirstTab) {
+          widget.navigationShell.goBranch(0);
+          return;
+        }
+        // On the first tab with nothing left to pop: require a second
+        // back-press within 2 seconds before actually exiting, instead of
+        // dropping straight out to the phone's home screen on one press.
+        final now = DateTime.now();
+        final last = _lastBackPressAt;
+        if (last != null && now.difference(last) < const Duration(seconds: 2)) {
+          SystemNavigator.pop();
+          return;
+        }
+        _lastBackPressAt = now;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Press back again to exit.'),
+            duration: Duration(seconds: 2),
+          ),
+        );
       },
       child: PremiumScaffold(
         extendBody: true,
         bottomNavigationBar: _PremiumBottomBar(
-          currentIndex: navigationShell.currentIndex,
-          onSelect: (index) => navigationShell.goBranch(
+          currentIndex: widget.navigationShell.currentIndex,
+          onSelect: (index) => widget.navigationShell.goBranch(
             index,
-            initialLocation: index == navigationShell.currentIndex,
+            initialLocation: index == widget.navigationShell.currentIndex,
           ),
           onAdd: membership == null
               ? null
-              : () => _showQuickAddSheet(
+              : () => showQuickAddSheet(
                   context,
                   ref,
                   familyId: membership.familyId,
                   members: members,
                 ),
         ),
-        child: navigationShell,
+        child: widget.navigationShell,
       ),
     );
   }
 }
 
-Future<void> _showQuickAddSheet(
+/// Opens the same "Create" sheet used by the bottom nav's `+` button.
+/// [initialDate] pre-fills the Event option's date — pass the tapped
+/// calendar day so tapping a date behaves the same as tapping `+`.
+Future<void> showQuickAddSheet(
   BuildContext context,
   WidgetRef ref, {
   required String familyId,
   required List<FamilyMember> members,
+  DateTime? initialDate,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -89,7 +120,7 @@ Future<void> _showQuickAddSheet(
                   context,
                   ref,
                   familyId: familyId,
-                  initialDate: DateTime.now(),
+                  initialDate: initialDate ?? DateTime.now(),
                 );
               },
             ),
@@ -235,29 +266,36 @@ class _NavTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = selected ? kinlyInk : kinlyMuted;
+    // Reference design: the active tab is a solid filled pill in the
+    // primary accent color with light text/icon, not just a pale tint.
+    final color = selected ? Colors.white : kinlyMuted;
     return Expanded(
       child: InkWell(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(999),
         onTap: onTap,
         child: AnimatedContainer(
           duration: 220.ms,
           curve: Curves.easeOutCubic,
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
           decoration: BoxDecoration(
-            color: selected ? kinlyMist : Colors.transparent,
-            borderRadius: BorderRadius.circular(18),
+            color: selected ? kinlyGreen : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(icon, color: color, size: 22),
               const SizedBox(height: 4),
-              Text(
-                label,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: color,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: color,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  ),
                 ),
               ),
             ],

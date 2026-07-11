@@ -21,6 +21,10 @@ class ExpensesRepository {
     await _client.from('expenses').insert(expense.toInsertMap());
   }
 
+  Future<void> updateExpense(String id, Map<String, dynamic> changes) async {
+    await _client.from('expenses').update(changes).eq('id', id);
+  }
+
   Future<void> deleteExpense(String id) async {
     await _client.from('expenses').delete().eq('id', id);
   }

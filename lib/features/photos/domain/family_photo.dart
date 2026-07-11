@@ -5,6 +5,7 @@ class FamilyPhoto {
     required this.uploaderId,
     required this.storagePath,
     this.caption,
+    this.fileSizeBytes = 0,
     required this.createdAt,
   });
 
@@ -13,6 +14,7 @@ class FamilyPhoto {
   final String uploaderId;
   final String storagePath;
   final String? caption;
+  final int fileSizeBytes;
   final DateTime createdAt;
 
   factory FamilyPhoto.fromMap(Map<String, dynamic> map) {
@@ -22,6 +24,7 @@ class FamilyPhoto {
       uploaderId: map['uploader_id'] as String,
       storagePath: map['storage_path'] as String,
       caption: map['caption'] as String?,
+      fileSizeBytes: (map['file_size_bytes'] as num?)?.toInt() ?? 0,
       createdAt: DateTime.parse(map['created_at'] as String),
     );
   }
@@ -32,6 +35,7 @@ class FamilyPhoto {
       'uploader_id': uploaderId,
       'storage_path': storagePath,
       'caption': caption,
+      'file_size_bytes': fileSizeBytes,
     };
   }
 }

@@ -397,3 +397,40 @@ class _AmbientBackground extends StatelessWidget {
     );
   }
 }
+
+/// Compact free-plan usage indicator shown on quota-limited feature screens
+/// (Photos, Documents) — e.g. "12/20 photos · 45 MB of 500 MB used".
+class UsageBanner extends StatelessWidget {
+  const UsageBanner({
+    super.key,
+    required this.count,
+    required this.limit,
+    required this.bytes,
+    required this.itemLabel,
+    this.byteLimit = 500 * 1024 * 1024,
+  });
+
+  final int count;
+  final int limit;
+  final int bytes;
+  final int byteLimit;
+  final String itemLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final usedMb = (bytes / (1024 * 1024)).toStringAsFixed(0);
+    final limitMb = (byteLimit / (1024 * 1024)).toStringAsFixed(0);
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: kinlyMist,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Text(
+        '$count/$limit $itemLabel · $usedMb MB of $limitMb MB used — Free plan',
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+    );
+  }
+}

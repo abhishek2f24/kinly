@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import '../../../core/analytics.dart';
 import '../../../core/premium_widgets.dart';
 import '../../../core/theme.dart';
 import '../../auth/presentation/auth_providers.dart';
@@ -151,10 +152,14 @@ class _CreateFamilySheetState extends ConsumerState<_CreateFamilySheet> {
             familyName: _familyController.text.trim(),
             displayName: _nameController.text.trim(),
           );
+      await Analytics.logEvent('family_created');
       ref.invalidate(myMembershipProvider);
       if (mounted) context.go('/calendar');
     } catch (e) {
-      setState(() => _errorMessage = e.toString());
+      setState(
+        () => _errorMessage =
+            'Something went wrong. Please check the details and try again.',
+      );
     } finally {
       if (mounted) setState(() => _isSaving = false);
     }
@@ -301,11 +306,15 @@ class _JoinFamilyFormState extends ConsumerState<_JoinFamilyForm> {
             inviteCode: _codeController.text.trim(),
             displayName: _nameController.text.trim(),
           );
+      await Analytics.logEvent('family_joined');
       ref.read(pendingInviteCodeProvider.notifier).state = null;
       widget.onJoined();
       if (mounted) context.go('/calendar');
     } catch (e) {
-      setState(() => _errorMessage = e.toString());
+      setState(
+        () => _errorMessage =
+            'Something went wrong. Please check the details and try again.',
+      );
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
