@@ -102,20 +102,25 @@ class MoreScreen extends ConsumerWidget {
     ];
 
     return PremiumScaffold(
-      appBar: AppBar(
-        title: const Text('More'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Center(child: _MemberStack(members: members)),
-          ),
-        ],
-      ),
       child: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 112),
           children: [
-            Text('More', style: Theme.of(context).textTheme.displayMedium),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text(
+                    'More',
+                    style: Theme.of(context).textTheme.displayMedium,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: MemberAvatarStack(members: members),
+                ),
+              ],
+            ),
             const SizedBox(height: 6),
             Text(
               'Everything else that keeps the family in sync.',
@@ -170,48 +175,6 @@ class MoreScreen extends ConsumerWidget {
   }
 }
 
-class _MemberStack extends StatelessWidget {
-  const _MemberStack({required this.members});
-
-  final List<dynamic> members;
-
-  @override
-  Widget build(BuildContext context) {
-    final shown = members.take(3).length;
-    if (shown == 0) return const SizedBox.shrink();
-    return SizedBox(
-      width: shown * 16.0 + 20,
-      height: 32,
-      child: Stack(
-        children: [
-          for (var i = 0; i < shown; i++)
-            Positioned(
-              left: i * 16.0,
-              child: Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: kinlyMist,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: kinlyCream, width: 2),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  (members[i].displayName as String).isNotEmpty
-                      ? (members[i].displayName as String)[0].toUpperCase()
-                      : '?',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: kinlyGreenDeep,
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
 
 class _GridTile extends StatelessWidget {
   const _GridTile({

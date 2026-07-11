@@ -114,35 +114,45 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final completedToday = todayTasks.where((t) => t.isComplete).length;
 
     return PremiumScaffold(
-      appBar: AppBar(
-        title: const Text('Today'),
-        actions: [
-          IconButton(
-            onPressed: () => context.push('/search'),
-            icon: const Icon(PhosphorIconsRegular.magnifyingGlass),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: GestureDetector(
-              onTap: () => context.push('/settings'),
-              child: Center(child: _HeaderMemberStack(members: members)),
-            ),
-          ),
-        ],
-      ),
       child: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
           children: [
-            Text(
-              '$greeting, $firstName',
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                color: kinlyMuted,
-                fontWeight: FontWeight.w600,
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '$greeting, $firstName',
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                          color: kinlyMuted,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        todayDate,
+                        style: Theme.of(context).textTheme.displayMedium,
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  onPressed: () => context.push('/search'),
+                  icon: const Icon(PhosphorIconsRegular.magnifyingGlass),
+                ),
+                GestureDetector(
+                  onTap: () => context.push('/settings'),
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: MemberAvatarStack(members: members),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 4),
-            Text(todayDate, style: Theme.of(context).textTheme.displayMedium),
             if (membership != null) ...[
               const SizedBox(height: 16),
               _QuickActionsRow(
@@ -268,51 +278,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             const Center(child: KinlyBannerAd()),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _HeaderMemberStack extends StatelessWidget {
-  const _HeaderMemberStack({required this.members});
-
-  final List<FamilyMember> members;
-
-  @override
-  Widget build(BuildContext context) {
-    final shown = members.take(3).length;
-    if (shown == 0) {
-      return const Icon(PhosphorIconsRegular.usersThree, color: kinlyMuted);
-    }
-    return SizedBox(
-      width: shown * 16.0 + 20,
-      height: 32,
-      child: Stack(
-        children: [
-          for (var i = 0; i < shown; i++)
-            Positioned(
-              left: i * 16.0,
-              child: Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: kinlyMist,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: kinlyCream, width: 2),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  members[i].displayName.isNotEmpty
-                      ? members[i].displayName[0].toUpperCase()
-                      : '?',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: kinlyGreenDeep,
-                  ),
-                ),
-              ),
-            ),
-        ],
       ),
     );
   }

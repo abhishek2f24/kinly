@@ -53,7 +53,6 @@ class _ActivityScreenState extends ConsumerState<ActivityScreen> {
     final activityAsync = ref.watch(fullActivityStreamProvider);
 
     return PremiumScaffold(
-      appBar: AppBar(title: const Text('Activity')),
       child: activityAsync.when(
         data: (allEntries) {
           final entries = switch (_filter) {

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import 'theme.dart';
 
@@ -358,40 +359,63 @@ class _AmbientBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFFAF3E8), kinlyCream],
-        ),
-      ),
+    return const DecoratedBox(
+      decoration: BoxDecoration(color: kinlyCream),
+    );
+  }
+}
+
+/// Shared overlapping member-avatar chip used in each tab's header row
+/// (matching the reference design's "S M L +" cluster). Uses a [Stack]
+/// with an explicit, correctly-computed width — each avatar after the
+/// first overlaps the previous by [_overlap] px — so it never clips
+/// against the screen edge and never needs a (disallowed) negative
+/// [Container] margin.
+class MemberAvatarStack extends StatelessWidget {
+  const MemberAvatarStack({super.key, required this.members, this.max = 3});
+
+  static const double _diameter = 30;
+  static const double _overlap = 12;
+
+  final List<dynamic> members;
+  final int max;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = members.take(max).length;
+    if (shown == 0) {
+      return const Icon(PhosphorIconsRegular.usersThree, color: kinlyMuted);
+    }
+    final width = _diameter + (shown - 1) * (_diameter - _overlap);
+    return SizedBox(
+      width: width,
+      height: _diameter,
       child: Stack(
         children: [
-          Positioned(
-            top: -40,
-            right: -40,
-            child: Container(
-              width: 180,
-              height: 180,
-              decoration: BoxDecoration(
-                color: kinlyGreen.withValues(alpha: 0.07),
-                shape: BoxShape.circle,
+          for (var i = 0; i < shown; i++)
+            Positioned(
+              left: i * (_diameter - _overlap),
+              child: Container(
+                width: _diameter,
+                height: _diameter,
+                decoration: BoxDecoration(
+                  color: kinlyMist,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: kinlyCream, width: 2),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  (members[i].displayName as String).isNotEmpty
+                      ? (members[i].displayName as String)[0].toUpperCase()
+                      : '?',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: kinlyGreenDeep,
+                    fontSize: 12,
+                  ),
+                ),
               ),
             ),
-          ),
-          Positioned(
-            top: 180,
-            left: -50,
-            child: Container(
-              width: 140,
-              height: 140,
-              decoration: const BoxDecoration(
-                color: kinlySage,
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
         ],
       ),
     );
