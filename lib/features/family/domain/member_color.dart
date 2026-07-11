@@ -7,6 +7,6 @@ Color colorFromHex(String hex) {
   if (value.startsWith('#')) value = value.substring(1);
   if (value.length == 6) value = 'FF$value';
   final parsed = int.tryParse(value, radix: 16);
-  if (parsed == null) return Colors.teal;
+  if (parsed == null) return const Color(0xFFC2694B);
   return Color(parsed);
 }

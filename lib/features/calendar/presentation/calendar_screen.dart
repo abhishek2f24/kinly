@@ -15,10 +15,6 @@ import '../../family/presentation/family_providers.dart';
 import '../../event_comments/presentation/event_detail_sheet.dart';
 import '../domain/calendar_event.dart';
 import 'calendar_providers.dart';
-import 'day_detail_screen.dart';
-import 'event_form_dialog.dart';
-
-enum _CalendarView { month, today, week, day }
 
 DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
@@ -32,7 +28,6 @@ class CalendarScreen extends ConsumerStatefulWidget {
 class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   DateTime _focusedDay = _dateOnly(DateTime.now());
   DateTime _selectedDay = _dateOnly(DateTime.now());
-  _CalendarView _view = _CalendarView.month;
   final Set<String> _filterMemberIds = {};
   final Set<String> _pendingDeleteIds = {};
 
@@ -52,7 +47,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final members =
         ref.watch(familyMembersProvider).valueOrNull ?? <FamilyMember>[];
     final memberById = {for (final m in members) m.id: m};
-    final familyId = ref.watch(myMembershipProvider).valueOrNull?.familyId;
 
     return PremiumScaffold(
       appBar: AppBar(
@@ -78,7 +72,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
               events.where((e) => eventOccursOn(e, day)).toList();
 
           final today = _dateOnly(DateTime.now());
-          final todayEvents = eventsForDay(today);
           // Expand recurring events across the next 7 days into individual
           // occurrence rows (each stamped with its actual occurrence date),
           // rather than only matching the event's original anchor date.
@@ -108,15 +101,91 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           }
           weekEvents.sort((a, b) => a.date.compareTo(b.date));
 
+          final weekStart = _selectedDay.subtract(
+            Duration(days: _selectedDay.weekday - 1),
+          );
+          final weekDays = List.generate(
+            7,
+            (i) => weekStart.add(Duration(days: i)),
+          );
+          final selectedDayEvents = eventsForDay(_selectedDay);
+          final comingUp = <CalendarEvent>[];
+          for (var i = 1; i <= 21 && comingUp.length < 6; i++) {
+            final day = _selectedDay.add(Duration(days: i));
+            comingUp.addAll(eventsForDay(day));
+          }
+
           return SafeArea(
             child: Column(
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-                  child: _CalendarTopBar(
-                    focusedDay: _focusedDay,
-                    currentView: _view,
-                    onViewChanged: (view) => setState(() => _view = view),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${DateFormat('MMM d').format(weekDays.first)} – ${DateFormat('MMM d, yyyy').format(weekDays.last)}',
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(color: kinlyMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Month view',
+                        onPressed: () => showModalBottomSheet<void>(
+                          context: context,
+                          useSafeArea: true,
+                          isScrollControlled: true,
+                          backgroundColor: Colors.transparent,
+                          builder: (sheetContext) => PremiumSheetScaffold(
+                            title: 'Month',
+                            child: _MonthView(
+                              focusedDay: _focusedDay,
+                              selectedDay: _selectedDay,
+                              eventsForDay: eventsForDay,
+                              memberById: memberById,
+                              onDaySelected: (selected, focused) {
+                                setState(() {
+                                  _selectedDay = _dateOnly(selected);
+                                  _focusedDay = _dateOnly(focused);
+                                });
+                                Navigator.of(sheetContext).pop();
+                              },
+                              onPageChanged: (focused) =>
+                                  setState(() => _focusedDay = _dateOnly(focused)),
+                              selectedDayEvents: eventsForDay(_selectedDay),
+                              pendingDeleteIds: _pendingDeleteIds,
+                              onSwipeDelete: (id) =>
+                                  setState(() => _pendingDeleteIds.add(id)),
+                              onUndoDelete: (id) {
+                                if (mounted) {
+                                  setState(() => _pendingDeleteIds.remove(id));
+                                }
+                              },
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(PhosphorIconsRegular.calendarDots),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+                  child: _WeekStrip(
+                    days: weekDays,
+                    selectedDay: _selectedDay,
+                    today: today,
+                    eventsForDay: eventsForDay,
+                    onSelect: (day) => setState(() {
+                      _selectedDay = day;
+                      _focusedDay = day;
+                    }),
                   ),
                 ),
                 if (members.isNotEmpty)
@@ -134,86 +203,70 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       }),
                     ),
                   ),
-                const SizedBox(height: 12),
                 Expanded(
-                  child: switch (_view) {
-                    _CalendarView.month => _MonthView(
-                      focusedDay: _focusedDay,
-                      selectedDay: _selectedDay,
-                      eventsForDay: eventsForDay,
-                      memberById: memberById,
-                      onDaySelected: (selected, focused) {
-                        setState(() {
-                          _selectedDay = _dateOnly(selected);
-                          _focusedDay = _dateOnly(focused);
-                        });
-                        if (familyId != null) {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => DayDetailScreen(
-                                date: _dateOnly(selected),
-                                familyId: familyId,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 110),
+                    children: [
+                      if (selectedDayEvents.isEmpty)
+                        const EmptyStatePanel(
+                          title: 'Nothing planned',
+                          body: 'Open day. Add a family plan or reminder.',
+                          icon: PhosphorIconsRegular.calendarBlank,
+                        )
+                      else
+                        ...selectedDayEvents.map(
+                          (event) => Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: _EventCard(
+                              event: event,
+                              memberById: memberById,
+                              pendingDeleteIds: _pendingDeleteIds,
+                              onSwipeDelete: (id) =>
+                                  setState(() => _pendingDeleteIds.add(id)),
+                              onUndoDelete: (id) {
+                                if (mounted) {
+                                  setState(() => _pendingDeleteIds.remove(id));
+                                }
+                              },
+                            ),
+                          ),
+                        ),
+                      if (comingUp.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                'Coming Up',
+                                style: Theme.of(context).textTheme.titleMedium,
                               ),
                             ),
-                          );
-                        }
-                      },
-                      onPageChanged: (focused) =>
-                          setState(() => _focusedDay = _dateOnly(focused)),
-                      selectedDayEvents: eventsForDay(_selectedDay),
-                      pendingDeleteIds: _pendingDeleteIds,
-                      onSwipeDelete: (id) =>
-                          setState(() => _pendingDeleteIds.add(id)),
-                      onUndoDelete: (id) {
-                        if (mounted) {
-                          setState(() => _pendingDeleteIds.remove(id));
-                        }
-                      },
-                    ),
-                    _CalendarView.today => _AgendaView(
-                      title: 'Today',
-                      subtitle: DateFormat.yMMMEd().format(today),
-                      events: todayEvents,
-                      memberById: memberById,
-                      pendingDeleteIds: _pendingDeleteIds,
-                      onSwipeDelete: (id) =>
-                          setState(() => _pendingDeleteIds.add(id)),
-                      onUndoDelete: (id) {
-                        if (mounted) {
-                          setState(() => _pendingDeleteIds.remove(id));
-                        }
-                      },
-                    ),
-                    _CalendarView.week => _AgendaView(
-                      title: 'This week',
-                      subtitle: 'The next 7 days at a glance',
-                      events: weekEvents,
-                      memberById: memberById,
-                      pendingDeleteIds: _pendingDeleteIds,
-                      onSwipeDelete: (id) =>
-                          setState(() => _pendingDeleteIds.add(id)),
-                      onUndoDelete: (id) {
-                        if (mounted) {
-                          setState(() => _pendingDeleteIds.remove(id));
-                        }
-                      },
-                      showDate: true,
-                    ),
-                    _CalendarView.day => _DayTimelineView(
-                      selectedDay: _selectedDay,
-                      dayEvents: eventsForDay(_selectedDay),
-                      memberById: memberById,
-                      familyId: familyId,
-                      pendingDeleteIds: _pendingDeleteIds,
-                      onSwipeDelete: (id) =>
-                          setState(() => _pendingDeleteIds.add(id)),
-                      onUndoDelete: (id) {
-                        if (mounted) {
-                          setState(() => _pendingDeleteIds.remove(id));
-                        }
-                      },
-                    ),
-                  },
+                            TextButton(
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => _AgendaScreen(
+                                    events: weekEvents,
+                                    memberById: memberById,
+                                  ),
+                                ),
+                              ),
+                              child: const Text('View all'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        ...comingUp.map(
+                          (event) => Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: _ComingUpRow(
+                              event: event,
+                              memberById: memberById,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -263,121 +316,82 @@ class _MemberStackChip extends StatelessWidget {
   }
 }
 
-class _CalendarTopBar extends StatelessWidget {
-  const _CalendarTopBar({
-    required this.focusedDay,
-    required this.currentView,
-    required this.onViewChanged,
+class _WeekStrip extends StatelessWidget {
+  const _WeekStrip({
+    required this.days,
+    required this.selectedDay,
+    required this.today,
+    required this.eventsForDay,
+    required this.onSelect,
   });
 
-  final DateTime focusedDay;
-  final _CalendarView currentView;
-  final void Function(_CalendarView view) onViewChanged;
+  final List<DateTime> days;
+  final DateTime selectedDay;
+  final DateTime today;
+  final List<CalendarEvent> Function(DateTime) eventsForDay;
+  final void Function(DateTime day) onSelect;
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Row(
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: kinlyMist,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: const Icon(
-                PhosphorIconsDuotone.calendarCheck,
-                color: kinlyGreenDeep,
+    return SizedBox(
+      height: 68,
+      child: Row(
+        children: days.map((day) {
+          final selected = isSameDay(day, selectedDay);
+          final isToday = isSameDay(day, today);
+          final hasEvents = eventsForDay(day).isNotEmpty;
+          return Expanded(
+            child: GestureDetector(
+              onTap: () => onSelect(_dateOnly(day)),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? kinlyGreen
+                      : (isToday ? kinlyMist : Colors.transparent),
+                  borderRadius: BorderRadius.circular(18),
+                  border: selected
+                      ? null
+                      : Border.all(color: kinlyLine),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      DateFormat.E().format(day).substring(0, 3).toUpperCase(),
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: selected ? Colors.white : kinlyMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${day.day}',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: selected
+                            ? Colors.white
+                            : (isToday ? kinlyGreenDeep : kinlyInk),
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Container(
+                      width: 4,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: hasEvents
+                            ? (selected ? Colors.white : kinlyGreenDeep)
+                            : Colors.transparent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    DateFormat.yMMMM().format(focusedDay),
-                    style: Theme.of(context).textTheme.headlineSmall,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Shared family schedule',
-                    style: Theme.of(context).textTheme.bodySmall,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _ViewChip(
-                  label: 'Month',
-                  selected: currentView == _CalendarView.month,
-                  onTap: () => onViewChanged(_CalendarView.month),
-                ),
-                const SizedBox(width: 6),
-                _ViewChip(
-                  label: 'Week',
-                  selected: currentView == _CalendarView.week,
-                  onTap: () => onViewChanged(_CalendarView.week),
-                ),
-                const SizedBox(width: 6),
-                _ViewChip(
-                  label: 'Day',
-                  selected: currentView == _CalendarView.day,
-                  onTap: () => onViewChanged(_CalendarView.day),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ViewChip extends StatelessWidget {
-  const _ViewChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: selected ? kinlyInk : kinlyMist,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Text(
-          label,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: selected ? Colors.white : kinlyInk,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
+          );
+        }).toList(),
       ),
     );
   }
@@ -597,275 +611,43 @@ class _MonthView extends ConsumerWidget {
   }
 }
 
-class _DayTimelineView extends ConsumerWidget {
-  const _DayTimelineView({
-    required this.selectedDay,
-    required this.dayEvents,
-    required this.memberById,
-    required this.familyId,
-    required this.pendingDeleteIds,
-    required this.onSwipeDelete,
-    required this.onUndoDelete,
-  });
+class _AgendaScreen extends ConsumerWidget {
+  const _AgendaScreen({required this.events, required this.memberById});
 
-  static const double _hourHeight = 64;
-
-  final DateTime selectedDay;
-  final List<CalendarEvent> dayEvents;
+  final List<CalendarEvent> events;
   final Map<String, FamilyMember> memberById;
-  final String? familyId;
-  final Set<String> pendingDeleteIds;
-  final void Function(String id) onSwipeDelete;
-  final void Function(String id) onUndoDelete;
-
-  List<CalendarEvent> get _visibleEvents =>
-      dayEvents.where((e) => !pendingDeleteIds.contains(e.id)).toList();
-
-  int? _parseHour(String time) {
-    final parts = time.split(':');
-    if (parts.length < 2) return null;
-    return int.tryParse(parts[0]);
-  }
-
-  int? _parseMinute(String time) {
-    final parts = time.split(':');
-    if (parts.length < 2) return null;
-    return int.tryParse(parts[1]);
-  }
-
-  void _createEventAt(BuildContext context, WidgetRef ref) {
-    if (familyId == null) return;
-    showEventFormDialog(context, ref, familyId: familyId!, initialDate: selectedDay);
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final untimedEvents = _visibleEvents.where((e) => e.time == null).toList();
-    final timedEvents = _visibleEvents.where((e) => e.time != null).toList();
-
-    // Group timed events by hour so overlapping events share row width.
-    final Map<int, List<CalendarEvent>> byHour = {};
-    for (final event in timedEvents) {
-      final hour = _parseHour(event.time!);
-      if (hour == null) continue;
-      byHour.putIfAbsent(hour, () => []).add(event);
-    }
-
-    final now = DateTime.now();
-    final isToday = isSameDay(selectedDay, now);
-    final nowOffset = now.hour * _hourHeight + (now.minute / 60) * _hourHeight;
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 110),
-      children: [
-        PremiumPageTitle(
-          title: 'Day',
-          subtitle: DateFormat.yMMMEd().format(selectedDay),
-        ),
-        const SizedBox(height: 18),
-        if (untimedEvents.isNotEmpty) ...[
-          FrostedPanel(
-            borderRadius: 20,
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'All day',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w700,
+    return PremiumScaffold(
+      appBar: AppBar(title: const Text('This week')),
+      child: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+          children: [
+            if (events.isEmpty)
+              const EmptyStatePanel(
+                title: 'Nothing planned yet',
+                body: 'The next plans you add will show up here.',
+                icon: PhosphorIconsRegular.calendarBlank,
+              )
+            else
+              ...events.map(
+                (event) => Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: _EventRow(
+                    event: event,
+                    memberById: memberById,
+                    pendingDeleteIds: const {},
+                    onSwipeDelete: (_) {},
+                    onUndoDelete: (_) {},
+                    showDate: true,
                   ),
                 ),
-                const SizedBox(height: 8),
-                ...untimedEvents.map(
-                  (event) => Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: _EventRow(
-                      event: event,
-                      memberById: memberById,
-                      pendingDeleteIds: pendingDeleteIds,
-                      onSwipeDelete: onSwipeDelete,
-                      onUndoDelete: onUndoDelete,
-                      showDate: false,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-        ],
-        LayoutBuilder(
-          builder: (context, constraints) {
-            const timeColumnWidth = 56.0;
-            final laneWidth = constraints.maxWidth - timeColumnWidth - 8;
-            return SizedBox(
-              height: _hourHeight * 24,
-              child: Stack(
-                children: [
-                  Column(
-                    children: List.generate(24, (hour) {
-                      final label = DateFormat.j().format(
-                        DateTime(2020, 1, 1, hour),
-                      );
-                      return GestureDetector(
-                        onTap: () => _createEventAt(context, ref),
-                        child: Container(
-                          height: _hourHeight,
-                          decoration: const BoxDecoration(
-                            border: Border(top: BorderSide(color: kinlyLine)),
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              SizedBox(
-                                width: 56,
-                                child: Padding(
-                                  padding: const EdgeInsets.only(
-                                    top: 4,
-                                    right: 8,
-                                  ),
-                                  child: Text(
-                                    label,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall
-                                        ?.copyWith(color: kinlyMuted),
-                                  ),
-                                ),
-                              ),
-                              const Expanded(child: SizedBox.shrink()),
-                            ],
-                          ),
-                        ),
-                      );
-                    }),
-                  ),
-                  ...byHour.entries.expand((entry) {
-                    final hour = entry.key;
-                    final events = entry.value;
-                    final slotWidth = events.isEmpty
-                        ? 0.0
-                        : laneWidth / events.length;
-                    return events.asMap().entries.map((indexed) {
-                      final index = indexed.key;
-                      final event = indexed.value;
-                      final minute = _parseMinute(event.time!) ?? 0;
-                      final top =
-                          hour * _hourHeight + (minute / 60) * _hourHeight;
-                      final colors = _memberColorsForEvent(event, memberById);
-                      final color = colors.isEmpty ? kinlyGreen : colors.first;
-                      return Positioned(
-                        top: top,
-                        height: _hourHeight - 4,
-                        left: timeColumnWidth + index * slotWidth,
-                        width: slotWidth - 4,
-                        child: GestureDetector(
-                          onTap: () =>
-                              showEventDetailSheet(context, ref, event: event),
-                          child: UndoDismissible(
-                            dismissibleKey: ValueKey(event.id),
-                            message: 'Event deleted.',
-                            onDismissedImmediately: () =>
-                                onSwipeDelete(event.id),
-                            onConfirmedDismiss: () => ref
-                                .read(calendarRepositoryProvider)
-                                .deleteEvent(event.id),
-                            onUndo: () => onUndoDelete(event.id),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: color.withValues(alpha: 0.16),
-                                border: Border(
-                                  left: BorderSide(color: color, width: 3),
-                                ),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                event.title,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      color: kinlyInk,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    });
-                  }),
-                  if (isToday)
-                    Positioned(
-                      top: nowOffset,
-                      left: timeColumnWidth,
-                      right: 0,
-                      child: Container(height: 2, color: Colors.redAccent),
-                    ),
-                ],
               ),
-            );
-          },
+          ],
         ),
-      ],
-    );
-  }
-}
-
-class _AgendaView extends StatelessWidget {
-  const _AgendaView({
-    required this.title,
-    required this.subtitle,
-    required this.events,
-    required this.memberById,
-    required this.pendingDeleteIds,
-    required this.onSwipeDelete,
-    required this.onUndoDelete,
-    this.showDate = false,
-  });
-
-  final String title;
-  final String subtitle;
-  final List<CalendarEvent> events;
-  final Map<String, FamilyMember> memberById;
-  final Set<String> pendingDeleteIds;
-  final void Function(String id) onSwipeDelete;
-  final void Function(String id) onUndoDelete;
-  final bool showDate;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 110),
-      children: [
-        PremiumPageTitle(title: title, subtitle: subtitle),
-        const SizedBox(height: 18),
-        if (events.isEmpty)
-          const EmptyStatePanel(
-            title: 'Nothing planned yet',
-            body: 'The next plans you add will show up here.',
-            icon: PhosphorIconsRegular.calendarBlank,
-          )
-        else
-          ...events.map(
-            (event) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: _EventRow(
-                event: event,
-                memberById: memberById,
-                pendingDeleteIds: pendingDeleteIds,
-                onSwipeDelete: onSwipeDelete,
-                onUndoDelete: onUndoDelete,
-                showDate: showDate,
-              ),
-            ),
-          ),
-      ],
+      ),
     );
   }
 }
@@ -949,6 +731,141 @@ class _EventRow extends ConsumerWidget {
           ref.read(calendarRepositoryProvider).deleteEvent(event.id),
       onUndo: () => onUndoDelete(event.id),
       child: card,
+    );
+  }
+}
+
+class _EventCard extends ConsumerWidget {
+  const _EventCard({
+    required this.event,
+    required this.memberById,
+    required this.pendingDeleteIds,
+    required this.onSwipeDelete,
+    required this.onUndoDelete,
+  });
+
+  final CalendarEvent event;
+  final Map<String, FamilyMember> memberById;
+  final Set<String> pendingDeleteIds;
+  final void Function(String id) onSwipeDelete;
+  final void Function(String id) onUndoDelete;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (pendingDeleteIds.contains(event.id)) return const SizedBox.shrink();
+    final colors = _memberColorsForEvent(event, memberById);
+    final color = colors.isEmpty ? kinlyGreen : colors.first;
+    final memberNames = event.memberIds
+        .map((id) => memberById[id]?.displayName)
+        .whereType<String>()
+        .join(', ');
+    final myId = ref.watch(myMembershipProvider).valueOrNull?.id;
+    final canDelete = event.createdBy == null || event.createdBy == myId;
+
+    final card = PremiumListCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: () => showEventDetailSheet(context, ref, event: event),
+        child: Row(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Icon(PhosphorIconsFill.calendarCheck, color: color),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    event.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    [
+                      if (event.time != null) event.time!,
+                      if (memberNames.isNotEmpty) memberNames,
+                    ].join(' • '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            const Icon(PhosphorIconsRegular.caretRight, color: kinlyMuted),
+          ],
+        ),
+      ),
+    );
+
+    if (!canDelete) return card;
+
+    return UndoDismissible(
+      dismissibleKey: ValueKey(event.id),
+      message: 'Event deleted.',
+      onDismissedImmediately: () => onSwipeDelete(event.id),
+      onConfirmedDismiss: () =>
+          ref.read(calendarRepositoryProvider).deleteEvent(event.id),
+      onUndo: () => onUndoDelete(event.id),
+      child: card,
+    );
+  }
+}
+
+class _ComingUpRow extends StatelessWidget {
+  const _ComingUpRow({required this.event, required this.memberById});
+
+  final CalendarEvent event;
+  final Map<String, FamilyMember> memberById;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = _memberColorsForEvent(event, memberById);
+    final color = colors.isEmpty ? kinlyGreen : colors.first;
+    return PremiumListCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              event.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodyLarge,
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: kinlyMist,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              DateFormat('E d').format(event.date).toUpperCase(),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: kinlyGreenDeep,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -137,7 +137,7 @@ class _EventDetailSheetState extends ConsumerState<EventDetailSheet> {
     final accent = widget.event.memberIds.isEmpty
         ? kinlyGreen
         : colorFromHex(
-            memberById[widget.event.memberIds.first]?.color ?? '#32CC8A',
+            memberById[widget.event.memberIds.first]?.color ?? '#C2694B',
           );
 
     return DraggableScrollableSheet(

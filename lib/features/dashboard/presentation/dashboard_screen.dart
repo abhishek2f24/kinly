@@ -121,6 +121,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             onPressed: () => context.push('/search'),
             icon: const Icon(PhosphorIconsRegular.magnifyingGlass),
           ),
+          Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: GestureDetector(
+              onTap: () => context.push('/settings'),
+              child: Center(child: _HeaderMemberStack(members: members)),
+            ),
+          ),
         ],
       ),
       child: SafeArea(
@@ -261,6 +268,51 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             const Center(child: KinlyBannerAd()),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _HeaderMemberStack extends StatelessWidget {
+  const _HeaderMemberStack({required this.members});
+
+  final List<FamilyMember> members;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = members.take(3).length;
+    if (shown == 0) {
+      return const Icon(PhosphorIconsRegular.usersThree, color: kinlyMuted);
+    }
+    return SizedBox(
+      width: shown * 16.0 + 20,
+      height: 32,
+      child: Stack(
+        children: [
+          for (var i = 0; i < shown; i++)
+            Positioned(
+              left: i * 16.0,
+              child: Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: kinlyMist,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: kinlyCream, width: 2),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  members[i].displayName.isNotEmpty
+                      ? members[i].displayName[0].toUpperCase()
+                      : '?',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: kinlyGreenDeep,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

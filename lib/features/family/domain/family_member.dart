@@ -37,7 +37,7 @@ class FamilyMember {
     required this.userId,
     required this.displayName,
     required this.role,
-    this.color = '#009688',
+    this.color = '#C2694B',
     this.avatarUrl,
   });
 
@@ -61,7 +61,7 @@ class FamilyMember {
       userId: map['user_id'] as String,
       displayName: map['display_name'] as String,
       role: memberRoleFromString(map['role'] as String),
-      color: map['color'] as String? ?? '#009688',
+      color: map['color'] as String? ?? '#C2694B',
       avatarUrl: map['avatar_url'] as String?,
     );
   }

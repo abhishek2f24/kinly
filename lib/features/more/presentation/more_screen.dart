@@ -49,9 +49,9 @@ class MoreScreen extends ConsumerWidget {
         showUnreadDot: false,
       ),
       (
-        icon: PhosphorIconsRegular.image,
-        label: 'Photos',
-        route: '/photos',
+        icon: PhosphorIconsRegular.folderOpen,
+        label: 'Documents',
+        route: '/documents',
         showUnreadDot: false,
       ),
       (
@@ -86,6 +86,12 @@ class MoreScreen extends ConsumerWidget {
         title: 'Whiteboard',
         subtitle: 'A shared sketch pad for quick notes and doodles',
         route: '/whiteboard',
+      ),
+      (
+        icon: PhosphorIconsRegular.image,
+        title: 'Photos',
+        subtitle: 'A shared family album for every memory',
+        route: '/photos',
       ),
       (
         icon: PhosphorIconsRegular.question,
