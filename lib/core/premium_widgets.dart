@@ -25,7 +25,7 @@ class PremiumScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       extendBody: extendBody,
-      backgroundColor: Colors.white,
+      backgroundColor: kinlyCream,
       appBar: appBar,
       floatingActionButton: floatingActionButton,
       bottomNavigationBar: bottomNavigationBar,
@@ -124,7 +124,7 @@ class PremiumListCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: const Color(0xFFFDFAF5),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(color: kinlyLine),
         boxShadow: const [
@@ -320,7 +320,7 @@ class PremiumSheetScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: const BoxDecoration(
-        color: Colors.white,
+        color: Color(0xFFFDFAF5),
         borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
       ),
       child: SafeArea(
@@ -363,7 +363,7 @@ class _AmbientBackground extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFFFFFFFF), Color(0xFFF7FCF9)],
+          colors: [Color(0xFFFAF3E8), kinlyCream],
         ),
       ),
       child: Stack(
@@ -375,7 +375,7 @@ class _AmbientBackground extends StatelessWidget {
               width: 180,
               height: 180,
               decoration: BoxDecoration(
-                color: kinlyGreen.withValues(alpha: 0.08),
+                color: kinlyGreen.withValues(alpha: 0.07),
                 shape: BoxShape.circle,
               ),
             ),
@@ -386,8 +386,8 @@ class _AmbientBackground extends StatelessWidget {
             child: Container(
               width: 140,
               height: 140,
-              decoration: BoxDecoration(
-                color: const Color(0xFFDBF7EA),
+              decoration: const BoxDecoration(
+                color: kinlySage,
                 shape: BoxShape.circle,
               ),
             ),

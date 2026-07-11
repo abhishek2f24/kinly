@@ -56,15 +56,18 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
     return PremiumScaffold(
       appBar: AppBar(
-        title: const Text('Family Calendar'),
+        title: const Text('Family Hub'),
         actions: [
           IconButton(
             onPressed: () => context.push('/search'),
             icon: const Icon(PhosphorIconsRegular.magnifyingGlass),
           ),
-          IconButton(
-            onPressed: () => context.push('/settings'),
-            icon: const Icon(PhosphorIconsRegular.usersThree),
+          Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: GestureDetector(
+              onTap: () => context.push('/settings'),
+              child: Center(child: _MemberStackChip(members: members)),
+            ),
           ),
         ],
       ),
@@ -228,6 +231,33 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _MemberStackChip extends StatelessWidget {
+  const _MemberStackChip({required this.members});
+
+  final List<FamilyMember> members;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = members.take(3).length;
+    if (shown == 0) {
+      return const Icon(PhosphorIconsRegular.usersThree, color: kinlyMuted);
+    }
+    return SizedBox(
+      width: shown * 16.0 + 20,
+      height: 32,
+      child: Stack(
+        children: [
+          for (var i = 0; i < shown; i++)
+            Positioned(
+              left: i * 16.0,
+              child: MemberAvatar(member: members[i], radius: 15),
+            ),
+        ],
       ),
     );
   }

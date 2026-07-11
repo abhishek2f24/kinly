@@ -17,6 +17,7 @@ import '../../expenses/presentation/expenses_providers.dart';
 import '../../family/domain/family_member.dart';
 import '../../family/presentation/family_providers.dart';
 import '../../shopping/presentation/shopping_form_dialog.dart';
+import '../../tasks/domain/task_item.dart';
 import '../../tasks/presentation/task_form_dialog.dart';
 import 'onboarding_tour.dart';
 import '../../moments/domain/moment.dart';
@@ -98,8 +99,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final nextMoment = ref.watch(nextMomentProvider);
     final soonBills = ref.watch(soonBillsProvider);
 
-    final todayDate = DateFormat('EEEE, d MMM').format(DateTime.now());
+    final now = DateTime.now();
+    final todayDate = DateFormat('EEEE, d MMM').format(now);
     final todaySpend = expenses.fold<double>(0, (sum, e) => sum + e.amount);
+    final greeting = _greetingFor(now);
+    final firstName = membership?.displayName.split(' ').first ?? 'there';
+    final allTasks = ref.watch(tasksStreamProvider).valueOrNull ?? [];
+    final todayTasks = allTasks.where((t) {
+      if (t.dueDate == null) return true;
+      final due = DateTime(t.dueDate!.year, t.dueDate!.month, t.dueDate!.day);
+      final today = DateTime(now.year, now.month, now.day);
+      return !due.isAfter(today);
+    }).toList();
+    final completedToday = todayTasks.where((t) => t.isComplete).length;
 
     return PremiumScaffold(
       appBar: AppBar(
@@ -115,26 +127,15 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
           children: [
-            PremiumPageTitle(
-              title: 'A calm view of the day',
-              subtitle: todayDate,
-              trailing: membership == null
-                  ? null
-                  : Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: kinlyMist,
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: Text(
-                        membership.displayName,
-                        style: Theme.of(context).textTheme.labelLarge,
-                      ),
-                    ),
+            Text(
+              '$greeting, $firstName',
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                color: kinlyMuted,
+                fontWeight: FontWeight.w600,
+              ),
             ),
+            const SizedBox(height: 4),
+            Text(todayDate, style: Theme.of(context).textTheme.displayMedium),
             if (membership != null) ...[
               const SizedBox(height: 16),
               _QuickActionsRow(
@@ -143,18 +144,28 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               ),
             ],
             const SizedBox(height: 18),
+            _TopPrioritiesCard(
+              tasks: incompleteTasks.take(4).toList(),
+            ).animate().fadeIn(duration: 260.ms).slideY(begin: 0.04, end: 0),
+            const SizedBox(height: 18),
+            if (todayTasks.isNotEmpty)
+              _FamilyProgressCard(
+                completed: completedToday,
+                total: todayTasks.length,
+              ).animate().fadeIn(duration: 280.ms).slideY(begin: 0.04, end: 0),
+            if (todayTasks.isNotEmpty) const SizedBox(height: 18),
             _AgendaBlock(
-              title: 'Today’s agenda',
+              title: "Today's schedule",
               emptyTitle: 'Your day is open',
               emptyBody:
-                  'No plans yet. Add an event or task and the day will start taking shape.',
+                  'No plans yet. Add an event and the day will start taking shape.',
               footer: TextButton(
-                onPressed: () => context.push('/tasks'),
-                child: const Text('Open tasks'),
+                onPressed: () => context.go('/calendar'),
+                child: const Text('Open calendar'),
               ),
               children: [
                 ...upcomingEvents
-                    .take(3)
+                    .take(4)
                     .map(
                       (event) => _AgendaRow(
                         icon: PhosphorIconsRegular.calendarCheck,
@@ -166,22 +177,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                         onTap: () => context.go('/calendar'),
                       ),
                     ),
-                ...incompleteTasks
-                    .take(3)
-                    .map(
-                      (task) => _AgendaRow(
-                        icon: PhosphorIconsRegular.checkSquareOffset,
-                        title: task.title,
-                        subtitle: task.notes?.isNotEmpty == true
-                            ? task.notes!
-                            : (task.dueDate == null
-                                  ? 'No due date'
-                                  : 'Due ${DateFormat.MMMd().format(task.dueDate!)}'),
-                        onTap: () => context.push('/tasks'),
-                      ),
-                    ),
               ],
-            ).animate().fadeIn(duration: 260.ms).slideY(begin: 0.04, end: 0),
+            ).animate().fadeIn(duration: 300.ms).slideY(begin: 0.04, end: 0),
             const SizedBox(height: 18),
             Row(
               children: [
@@ -264,6 +261,185 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             const Center(child: KinlyBannerAd()),
           ],
         ),
+      ),
+    );
+  }
+}
+
+String _greetingFor(DateTime time) {
+  if (time.hour < 12) return 'Good morning';
+  if (time.hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+class _TopPrioritiesCard extends ConsumerWidget {
+  const _TopPrioritiesCard({required this.tasks});
+
+  final List<TaskItem> tasks;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return PremiumListCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          PremiumSectionTitle(
+            title: 'Top Priorities',
+            action: TextButton(
+              onPressed: () => context.push('/tasks'),
+              child: const Text('See all'),
+            ),
+          ),
+          const SizedBox(height: 8),
+          if (tasks.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(
+                'Nothing urgent — add a chore or reminder.',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            )
+          else
+            ...tasks.map(
+              (task) => _PriorityRow(
+                task: task,
+                onToggle: (value) => ref
+                    .read(tasksRepositoryProvider)
+                    .setComplete(task.id, value),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PriorityRow extends StatelessWidget {
+  const _PriorityRow({required this.task, required this.onToggle});
+
+  final TaskItem task;
+  final void Function(bool value) onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(14),
+      onTap: () => onToggle(true),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          children: [
+            _AnimatedCheckbox(
+              value: task.isComplete,
+              onChanged: onToggle,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                task.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+            ),
+            if (task.assigneeId != null) ...[
+              const SizedBox(width: 8),
+              const Icon(
+                PhosphorIconsRegular.userCircle,
+                size: 16,
+                color: kinlyMuted,
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AnimatedCheckbox extends StatelessWidget {
+  const _AnimatedCheckbox({required this.value, required this.onChanged});
+
+  final bool value;
+  final void Function(bool value) onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () => onChanged(!value),
+      child: AnimatedContainer(
+        duration: 200.ms,
+        curve: Curves.easeOutBack,
+        width: 24,
+        height: 24,
+        decoration: BoxDecoration(
+          color: value ? kinlyGreen : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: value ? kinlyGreen : kinlyLine,
+            width: 1.6,
+          ),
+        ),
+        child: value
+            ? const Icon(PhosphorIconsBold.check, size: 15, color: Colors.white)
+            : null,
+      ),
+    );
+  }
+}
+
+class _FamilyProgressCard extends StatelessWidget {
+  const _FamilyProgressCard({required this.completed, required this.total});
+
+  final int completed;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final ratio = total == 0 ? 0.0 : completed / total;
+    return PremiumListCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Family Progress',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              Text(
+                '${(ratio * 100).round()}%',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: kinlyGreenDeep,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '$completed of $total tasks completed',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: ratio),
+              duration: 500.ms,
+              curve: Curves.easeOutCubic,
+              builder: (context, animatedRatio, _) => LinearProgressIndicator(
+                value: animatedRatio,
+                minHeight: 10,
+                backgroundColor: kinlyMist,
+                color: kinlyGreen,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

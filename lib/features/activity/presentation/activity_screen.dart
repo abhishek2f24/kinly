@@ -32,25 +32,78 @@ IconData iconForActivityAction(ActivityActionType type) {
   }
 }
 
-class ActivityScreen extends ConsumerWidget {
+enum _ActivityFilter { updates, completed, all }
+
+bool _isCompletedAction(ActivityActionType type) =>
+    type == ActivityActionType.taskCompleted ||
+    type == ActivityActionType.shoppingPurchased;
+
+class ActivityScreen extends ConsumerStatefulWidget {
   const ActivityScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ActivityScreen> createState() => _ActivityScreenState();
+}
+
+class _ActivityScreenState extends ConsumerState<ActivityScreen> {
+  _ActivityFilter _filter = _ActivityFilter.all;
+
+  @override
+  Widget build(BuildContext context) {
     final activityAsync = ref.watch(fullActivityStreamProvider);
 
     return PremiumScaffold(
       appBar: AppBar(title: const Text('Activity')),
       child: activityAsync.when(
-        data: (entries) {
+        data: (allEntries) {
+          final entries = switch (_filter) {
+            _ActivityFilter.all => allEntries,
+            _ActivityFilter.completed => allEntries
+                .where((e) => _isCompletedAction(e.actionType))
+                .toList(),
+            _ActivityFilter.updates => allEntries
+                .where((e) => !_isCompletedAction(e.actionType))
+                .toList(),
+          };
           return SafeArea(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 112),
               children: [
-                const PremiumPageTitle(
-                  title: 'What changed recently',
-                  subtitle:
-                      'A clean feed of updates from your family calendar and shared tools.',
+                Text(
+                  'Activity',
+                  style: Theme.of(context).textTheme.displayMedium,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'A clean feed of updates from your family calendar and shared tools.',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: kinlyMuted,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    _FilterChip(
+                      label: 'Updates',
+                      selected: _filter == _ActivityFilter.updates,
+                      onTap: () =>
+                          setState(() => _filter = _ActivityFilter.updates),
+                    ),
+                    const SizedBox(width: 8),
+                    _FilterChip(
+                      label: 'Completed',
+                      selected: _filter == _ActivityFilter.completed,
+                      onTap: () =>
+                          setState(() => _filter = _ActivityFilter.completed),
+                    ),
+                    const SizedBox(width: 8),
+                    _FilterChip(
+                      label: 'All',
+                      selected: _filter == _ActivityFilter.all,
+                      onTap: () =>
+                          setState(() => _filter = _ActivityFilter.all),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 18),
                 if (entries.isEmpty)
@@ -92,6 +145,41 @@ class ActivityScreen extends ConsumerWidget {
   }
 }
 
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: 200.ms,
+        curve: Curves.easeOutCubic,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? kinlyGreen : kinlyMist,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          label,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: selected ? Colors.white : kinlyInk,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ActivityRow extends StatelessWidget {
   const _ActivityRow({required this.item});
 
@@ -99,6 +187,7 @@ class _ActivityRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final completed = _isCompletedAction(item.actionType);
     return PremiumListCard(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Row(
@@ -108,12 +197,14 @@ class _ActivityRow extends StatelessWidget {
             width: 42,
             height: 42,
             decoration: BoxDecoration(
-              color: kinlyMist,
+              color: completed ? kinlySage : kinlyMist,
               borderRadius: BorderRadius.circular(16),
             ),
             child: Icon(
-              iconForActivityAction(item.actionType),
-              color: kinlyGreenDeep,
+              completed
+                  ? PhosphorIconsFill.checkCircle
+                  : iconForActivityAction(item.actionType),
+              color: completed ? kinlyOlive : kinlyGreenDeep,
               size: 20,
             ),
           ),
