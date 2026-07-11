@@ -16,6 +16,19 @@ final momentsStreamProvider = StreamProvider<List<Moment>>((ref) {
       .watchMoments(membership.familyId);
 });
 
+/// Every moment whose next occurrence falls on today's calendar date.
+/// Used to show a family-wide celebration popup on app open.
+final todaysMomentsProvider = Provider<List<Moment>>((ref) {
+  final moments = ref.watch(momentsStreamProvider).valueOrNull ?? [];
+  final now = DateTime.now();
+  return moments.where((m) {
+    final next = nextOccurrence(m.targetDate, m.recurring, now);
+    return next.year == now.year &&
+        next.month == now.month &&
+        next.day == now.day;
+  }).toList();
+});
+
 /// The single soonest upcoming moment across all moments, or null if there
 /// are none. Used by the dashboard teaser card.
 final nextMomentProvider = Provider<Moment?>((ref) {

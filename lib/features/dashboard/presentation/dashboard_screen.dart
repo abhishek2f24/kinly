@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/premium_widgets.dart';
 import '../../../core/theme.dart';
@@ -73,12 +74,44 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     }
   }
 
+  Future<void> _maybeShowCelebration() async {
+    final today = ref.read(todaysMomentsProvider);
+    if (today.isEmpty || !mounted) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    final todayKey = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final shownKey = 'celebration_shown_$todayKey';
+    if (prefs.getBool(shownKey) == true || !mounted) return;
+    await prefs.setBool(shownKey, true);
+
+    for (final moment in today) {
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('${moment.icon} It\'s ${moment.title}!'),
+          content: Text(
+            moment.customMessage ??
+                'Today is ${moment.title} — celebrate with your family!',
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Yay!'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
   Future<void> _runFirstRunPrompts() async {
     if (!_onboardingCheckedThisSession) {
       _onboardingCheckedThisSession = true;
       await maybeShowOnboardingTour(context);
     }
     await _maybeAskWhiteboardPermission();
+    await _maybeShowCelebration();
   }
 
   @override

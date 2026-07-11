@@ -11,8 +11,13 @@ import '../features/family/domain/family_member.dart';
 import '../features/family/presentation/family_providers.dart';
 import '../features/shopping/presentation/shopping_form_dialog.dart';
 import '../features/tasks/presentation/task_form_dialog.dart';
+import 'app_update_check.dart';
 import 'premium_widgets.dart';
 import 'theme.dart';
+
+/// Guards the update check to run once per app process, not once per
+/// AppShell rebuild (which happens on every tab switch).
+bool _updateCheckedThisSession = false;
 
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key, required this.navigationShell});
@@ -38,6 +43,13 @@ class _AppShellState extends ConsumerState<AppShell> {
     final membership = ref.watch(myMembershipProvider).valueOrNull;
     final members = ref.watch(familyMembersProvider).valueOrNull ?? const [];
     final isOnFirstTab = widget.navigationShell.currentIndex == 0;
+
+    if (!_updateCheckedThisSession) {
+      _updateCheckedThisSession = true;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => maybeShowUpdatePrompt(context),
+      );
+    }
 
     return PopScope(
       canPop: false,
