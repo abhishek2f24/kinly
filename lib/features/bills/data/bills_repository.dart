@@ -1,59 +1,115 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/local_reminders.dart';
-import '../../../core/supabase_client.dart';
+import '../../../core/local_storage_service.dart';
+import '../../monetization/presentation/monetization_providers.dart';
 import '../domain/bill.dart';
 
 class BillsRepository {
-  BillsRepository(this._client);
+  BillsRepository(this._client, this._ref);
 
   final SupabaseClient _client;
+  final Ref _ref;
+
+  bool get _useCloud {
+    final hasSession = _client.auth.currentUser != null;
+    final isPremium = _ref.read(isPremiumProvider).valueOrNull ?? false;
+    return hasSession && isPremium;
+  }
 
   Stream<List<Bill>> watchBills(String familyId) {
-    return _client
-        .from('bills')
-        .stream(primaryKey: ['id'])
-        .eq('family_id', familyId)
-        .order('due_date')
-        .map((rows) => rows.map(Bill.fromMap).toList());
+    if (_useCloud) {
+      return _client
+          .from('bills')
+          .stream(primaryKey: ['id'])
+          .eq('family_id', familyId)
+          .order('due_date')
+          .map((rows) => rows.map(Bill.fromMap).toList());
+    } else {
+      return LocalStorageService.instance.watch('bills').map(
+            (rows) => rows.map(Bill.fromMap).toList(),
+          );
+    }
   }
 
   Stream<List<BillPayment>> watchPaymentHistory(String familyId) {
-    return _client
-        .from('bill_payments')
-        .stream(primaryKey: ['id'])
-        .eq('family_id', familyId)
-        .order('paid_at')
-        .map(
-          (rows) =>
-              rows.map(BillPayment.fromMap).toList().reversed.toList(),
-        );
+    if (_useCloud) {
+      return _client
+          .from('bill_payments')
+          .stream(primaryKey: ['id'])
+          .eq('family_id', familyId)
+          .order('paid_at')
+          .map(
+            (rows) =>
+                rows.map(BillPayment.fromMap).toList().reversed.toList(),
+          );
+    } else {
+      return LocalStorageService.instance.watch('bill_payments').map(
+            (rows) => rows.map(BillPayment.fromMap).toList().reversed.toList(),
+          );
+    }
   }
 
   Future<void> createBill(Bill bill) async {
-    await _client.from('bills').insert(bill.toInsertMap());
+    if (_useCloud) {
+      await _client.from('bills').insert(bill.toInsertMap());
+    } else {
+      await LocalStorageService.instance.insert('bills', {
+        'id': bill.id,
+        'family_id': bill.familyId,
+        'user_id': bill.userId,
+        'title': bill.title,
+        'amount': bill.amount,
+        'due_date': bill.dueDate.toIso8601String(),
+        'recurrence': bill.recurrence.name,
+        'visibility': bill.visibility.name,
+        'created_at': bill.createdAt.toIso8601String(),
+      });
+    }
   }
 
   Future<void> updateBill(String id, Map<String, dynamic> changes) async {
-    await _client.from('bills').update(changes).eq('id', id);
+    if (_useCloud) {
+      await _client.from('bills').update(changes).eq('id', id);
+    } else {
+      await LocalStorageService.instance.update('bills', id, changes);
+    }
   }
 
-  /// Marks a bill as paid: records a row in `bill_payments` for history,
-  /// then either deletes the bill (non-recurring) or advances its due date
-  /// (recurring).
   Future<void> markPaid(String id, {String? paidByMemberId}) async {
-    final rows = await _client.from('bills').select().eq('id', id).limit(1);
-    if (rows.isEmpty) return;
-    final bill = Bill.fromMap(rows.first);
+    Bill? bill;
+    if (_useCloud) {
+      final rows = await _client.from('bills').select().eq('id', id).limit(1);
+      if (rows.isEmpty) return;
+      bill = Bill.fromMap(rows.first);
+    } else {
+      final items = LocalStorageService.instance.getItems('bills');
+      final match = items.where((b) => b['id'] == id);
+      if (match.isEmpty) return;
+      bill = Bill.fromMap(match.first);
+    }
 
-    await _client.from('bill_payments').insert({
-      'bill_id': bill.id,
-      'family_id': bill.familyId,
-      'title': bill.title,
-      'amount': bill.amount,
-      'paid_by': paidByMemberId,
-    });
+    if (_useCloud) {
+      await _client.from('bill_payments').insert({
+        'bill_id': bill.id,
+        'family_id': bill.familyId,
+        'title': bill.title,
+        'amount': bill.amount,
+        'paid_by': paidByMemberId,
+      });
+    } else {
+      await LocalStorageService.instance.insert('bill_payments', {
+        'id': const Uuid().v4(),
+        'bill_id': bill.id,
+        'family_id': bill.familyId,
+        'title': bill.title,
+        'amount': bill.amount,
+        'paid_by': paidByMemberId,
+        'paid_at': DateTime.now().toIso8601String(),
+      });
+    }
 
     if (bill.recurrence == BillRecurrence.none) {
       await deleteBill(id);
@@ -67,8 +123,7 @@ class BillsRepository {
           '${next.month.toString().padLeft(2, '0')}-'
           '${next.day.toString().padLeft(2, '0')}',
     });
-    // Reschedule the reminder for the next occurrence (v1: only the next
-    // occurrence is scheduled, not a full recurring chain).
+
     await LocalReminders.instance.scheduleReminder(
       id: LocalReminders.idFromUuid(id),
       title: 'Bill due',
@@ -78,12 +133,14 @@ class BillsRepository {
   }
 
   Future<void> deleteBill(String id) async {
-    await _client.from('bills').delete().eq('id', id);
+    if (_useCloud) {
+      await _client.from('bills').delete().eq('id', id);
+    } else {
+      await LocalStorageService.instance.delete('bills', id);
+    }
     await LocalReminders.instance.cancelReminder(LocalReminders.idFromUuid(id));
   }
 }
-
-final billsRepository = BillsRepository(supabase);
 
 /// Convenience so callers don't need to import uuid separately.
 String newBillId() => const Uuid().v4();

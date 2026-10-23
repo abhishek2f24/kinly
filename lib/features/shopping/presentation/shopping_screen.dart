@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/premium_widgets.dart';
 import '../../../core/theme.dart';
@@ -30,6 +30,15 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
 
     return PremiumScaffold(
       appBar: AppBar(title: const Text('Shopping')),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => showShoppingFormDialog(
+          context,
+          ref,
+          familyId: membership?.familyId ?? '',
+        ),
+        icon: const Icon(PhosphorIconsBold.plus),
+        label: const Text('New Item'),
+      ),
       child: itemsAsync.when(
         data: (allItems) {
           final items = allItems
@@ -56,16 +65,14 @@ class _ShoppingScreenState extends ConsumerState<ShoppingScreen> {
                     body:
                         'Start with milk, fruit, diapers, or the one thing everyone forgets.',
                     icon: PhosphorIconsRegular.shoppingBagOpen,
-                    action: membership == null
-                        ? null
-                        : PremiumActionButton(
-                            label: 'Add Item',
-                            onPressed: () => showShoppingFormDialog(
-                              context,
-                              ref,
-                              familyId: membership.familyId,
-                            ),
-                          ),
+                    action: PremiumActionButton(
+                      label: 'Add Item',
+                      onPressed: () => showShoppingFormDialog(
+                        context,
+                        ref,
+                        familyId: membership?.familyId ?? '',
+                      ),
+                    ),
                   )
                 else
                   ...groups.entries.map(

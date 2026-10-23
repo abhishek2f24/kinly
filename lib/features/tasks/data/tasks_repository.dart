@@ -1,44 +1,84 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../../core/supabase_client.dart';
+import '../../../core/local_storage_service.dart';
+import '../../monetization/presentation/monetization_providers.dart';
 import '../domain/task_item.dart';
 
 class TasksRepository {
-  TasksRepository(this._client);
+  TasksRepository(this._client, this._ref);
 
   final SupabaseClient _client;
+  final Ref _ref;
+
+  bool get _useCloud {
+    final hasSession = _client.auth.currentUser != null;
+    final isPremium = _ref.read(isPremiumProvider).valueOrNull ?? false;
+    return hasSession && isPremium;
+  }
 
   Stream<List<TaskItem>> watchTasks(String familyId) {
-    return _client
-        .from('tasks')
-        .stream(primaryKey: ['id'])
-        .eq('family_id', familyId)
-        .order('due_date')
-        .map((rows) => rows.map(TaskItem.fromMap).toList());
+    if (_useCloud) {
+      return _client
+          .from('tasks')
+          .stream(primaryKey: ['id'])
+          .eq('family_id', familyId)
+          .order('due_date')
+          .map((rows) => rows.map(TaskItem.fromMap).toList());
+    } else {
+      return LocalStorageService.instance.watch('tasks').map(
+            (rows) => rows.map(TaskItem.fromMap).toList(),
+          );
+    }
   }
 
   Future<void> createTask(TaskItem task) async {
-    await _client
-        .from('tasks')
-        .insert(task.toInsertMap(familyId: task.familyId));
+    if (_useCloud) {
+      await _client
+          .from('tasks')
+          .insert(task.toInsertMap(familyId: task.familyId));
+    } else {
+      await LocalStorageService.instance.insert('tasks', {
+        'id': task.id,
+        'family_id': task.familyId,
+        'title': task.title,
+        'assignee_id': task.assigneeId,
+        'due_date': task.dueDate?.toIso8601String(),
+        'priority': task.priority.name,
+        'recurring': task.recurring.name,
+        'notes': task.notes,
+        'is_complete': task.isComplete,
+        'created_at': task.createdAt.toIso8601String(),
+        'created_by': task.createdBy,
+      });
+    }
   }
 
   Future<void> updateTask(String id, Map<String, dynamic> changes) async {
-    await _client.from('tasks').update(changes).eq('id', id);
+    if (_useCloud) {
+      await _client.from('tasks').update(changes).eq('id', id);
+    } else {
+      await LocalStorageService.instance.update('tasks', id, changes);
+    }
   }
 
-  /// Marks the task complete/incomplete. If marking a recurring task
-  /// complete, the completed row stays completed (for history) and a new
-  /// row for the next occurrence is inserted, due date rolled forward by
-  /// one recurrence period.
   Future<void> setComplete(String id, bool isComplete) async {
     await updateTask(id, {'is_complete': isComplete});
     if (!isComplete) return;
 
-    final rows = await _client.from('tasks').select().eq('id', id).limit(1);
-    if (rows.isEmpty) return;
-    final task = TaskItem.fromMap(rows.first);
+    TaskItem? task;
+    if (_useCloud) {
+      final rows = await _client.from('tasks').select().eq('id', id).limit(1);
+      if (rows.isEmpty) return;
+      task = TaskItem.fromMap(rows.first);
+    } else {
+      final items = LocalStorageService.instance.getItems('tasks');
+      final match = items.where((t) => t['id'] == id);
+      if (match.isEmpty) return;
+      task = TaskItem.fromMap(match.first);
+    }
+
     if (task.recurring == RecurringType.none) return;
 
     final baseDate = task.dueDate ?? DateTime.now();
@@ -59,8 +99,10 @@ class TasksRepository {
   }
 
   Future<void> deleteTask(String id) async {
-    await _client.from('tasks').delete().eq('id', id);
+    if (_useCloud) {
+      await _client.from('tasks').delete().eq('id', id);
+    } else {
+      await LocalStorageService.instance.delete('tasks', id);
+    }
   }
 }
-
-final tasksRepository = TasksRepository(supabase);

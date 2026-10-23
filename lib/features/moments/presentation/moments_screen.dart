@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/local_reminders.dart';
 import '../../../core/premium_widgets.dart';
 import '../../../core/theme.dart';
 import '../../../core/undo_dismissible.dart';
+import '../../family/domain/family_member.dart';
 import '../../family/presentation/family_providers.dart';
 import '../domain/moment.dart';
 import 'moment_detail_screen.dart';
@@ -161,17 +162,15 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
 
     return PremiumScaffold(
       appBar: AppBar(title: const Text('Moments')),
-      floatingActionButton: membership == null
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: () => showMomentFormSheet(
-                context,
-                ref,
-                familyId: membership.familyId,
-              ),
-              icon: const Icon(PhosphorIconsBold.plus),
-              label: const Text('New Moment'),
-            ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => showMomentFormSheet(
+          context,
+          ref,
+          familyId: membership?.familyId ?? '',
+        ),
+        icon: const Icon(PhosphorIconsBold.plus),
+        label: const Text('New Moment'),
+      ),
       child: momentsAsync.when(
         data: (allMoments) {
           final moments = allMoments
@@ -183,16 +182,14 @@ class _MomentsScreenState extends ConsumerState<MomentsScreen> {
               body:
                   'Add a birthday, anniversary, or trip and watch the countdown.',
               icon: PhosphorIconsRegular.confetti,
-              action: membership == null
-                  ? null
-                  : PremiumActionButton(
-                      label: 'Add Moment',
-                      onPressed: () => showMomentFormSheet(
-                        context,
-                        ref,
-                        familyId: membership.familyId,
-                      ),
-                    ),
+              action: PremiumActionButton(
+                label: 'Add Moment',
+                onPressed: () => showMomentFormSheet(
+                  context,
+                  ref,
+                  familyId: membership?.familyId ?? '',
+                ),
+              ),
             );
           }
 
@@ -292,8 +289,74 @@ class _MomentCard extends ConsumerWidget {
     final target = nextOccurrence(moment.targetDate, moment.recurring, now);
     final countdown = _computeCountdown(now, target);
     final isToday = momentIsToday(moment, now);
+    final myMembership = ref.watch(myMembershipProvider).valueOrNull;
+    final canDelete =
+        moment.createdBy == null ||
+        moment.createdBy == myMembership?.id ||
+        myMembership?.role == MemberRole.admin;
 
-    return UndoDismissible(
+    final card = PremiumListCard(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(24),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => MomentDetailScreen(moment: moment),
+          ),
+        ),
+        onLongPress: canDelete ? () => _confirmDelete(context, ref) : null,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(moment.icon, style: const TextStyle(fontSize: 30)),
+            const SizedBox(height: 6),
+            Text(
+              moment.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const Spacer(),
+            if (isToday)
+              Text(
+                "It's today! 🎉",
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(color: kinlyGreenDeep),
+              )
+            else if (countdown.isPast && !moment.recurring)
+              Text(
+                momentCountdownLabel(moment, now),
+                style: Theme.of(
+                  context,
+                ).textTheme.titleMedium?.copyWith(color: kinlyGreenDeep),
+              )
+            else
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  _MiniStat(value: countdown.days, label: 'D'),
+                  _MiniStat(value: countdown.hours, label: 'H'),
+                  _MiniStat(value: countdown.minutes, label: 'M'),
+                ],
+              ),
+            const SizedBox(height: 4),
+            Text(
+              DateFormat.yMMMd().format(moment.targetDate),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            if (moment.recurring) ...[
+              const SizedBox(height: 6),
+              PremiumIconLabel(
+                icon: PhosphorIconsRegular.repeat,
+                label: 'Yearly',
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+
+    final dismissible = UndoDismissible(
       dismissibleKey: ValueKey(moment.id),
       message: 'Moment deleted.',
       onDismissedImmediately: onSwipeDelete,
@@ -301,67 +364,13 @@ class _MomentCard extends ConsumerWidget {
         ref.read(momentsRepositoryProvider).deleteMoment(moment.id);
       },
       onUndo: onUndoDelete,
-      child: PremiumListCard(
-        child: InkWell(
-          borderRadius: BorderRadius.circular(24),
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => MomentDetailScreen(moment: moment),
-            ),
-          ),
-          onLongPress: () => _confirmDelete(context, ref),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(moment.icon, style: const TextStyle(fontSize: 30)),
-              const SizedBox(height: 6),
-              Text(
-                moment.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const Spacer(),
-              if (isToday)
-                Text(
-                  "It's today! 🎉",
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleMedium?.copyWith(color: kinlyGreenDeep),
-                )
-              else if (countdown.isPast && !moment.recurring)
-                Text(
-                  momentCountdownLabel(moment, now),
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleMedium?.copyWith(color: kinlyGreenDeep),
-                )
-              else
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _MiniStat(value: countdown.days, label: 'D'),
-                    _MiniStat(value: countdown.hours, label: 'H'),
-                    _MiniStat(value: countdown.minutes, label: 'M'),
-                  ],
-                ),
-              const SizedBox(height: 4),
-              Text(
-                DateFormat.yMMMd().format(moment.targetDate),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              if (moment.recurring) ...[
-                const SizedBox(height: 6),
-                PremiumIconLabel(
-                  icon: PhosphorIconsRegular.repeat,
-                  label: 'Yearly',
-                ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    ).animate().fadeIn(duration: 200.ms).slideY(begin: 0.05, end: 0);
+      child: card,
+    );
+
+    return (canDelete ? dismissible : card)
+        .animate()
+        .fadeIn(duration: 200.ms)
+        .slideY(begin: 0.05, end: 0);
   }
 }
 

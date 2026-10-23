@@ -15,6 +15,7 @@ import '../features/photos/presentation/photos_providers.dart';
 import '../features/shopping/presentation/shopping_providers.dart';
 import '../features/tasks/presentation/tasks_providers.dart';
 import '../features/whiteboard/presentation/whiteboard_providers.dart';
+import '../features/auth/presentation/auth_providers.dart';
 import 'supabase_client.dart';
 
 /// How long the realtime socket must be reported as disconnected before the
@@ -124,6 +125,15 @@ class _RealtimeLifecycleState extends ConsumerState<RealtimeLifecycle>
 
   void _startPolling() {
     _pollTimer = Timer.periodic(_connectionPollInterval, (_) {
+      // Never show the banner when the user has chosen to use the app locally
+      // (guest mode) — there is no cloud connection in that mode by design.
+      final useLocally = ref.read(useLocallyProvider);
+      if (useLocally) {
+        _bannerDelayTimer?.cancel();
+        _bannerDelayTimer = null;
+        if (_showBanner && mounted) setState(() => _showBanner = false);
+        return;
+      }
       final connected = _isRealtimeConnected();
       if (connected) {
         _bannerDelayTimer?.cancel();

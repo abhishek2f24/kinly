@@ -51,6 +51,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
 
       final isSignedIn = ref.read(currentUserProvider) != null;
+      final useLocally = ref.read(useLocallyProvider);
       final isAuthRoute =
           state.matchedLocation == '/sign-in' ||
           state.matchedLocation == '/sign-in/phone' ||
@@ -58,6 +59,12 @@ final routerProvider = Provider<GoRouter>((ref) {
       final isCheckEmailRoute = state.matchedLocation == '/check-email';
 
       if (!isSignedIn) {
+        if (useLocally) {
+          if (isAuthRoute || isCheckEmailRoute || state.matchedLocation == '/family-onboarding') {
+            return '/calendar';
+          }
+          return null;
+        }
         return (isAuthRoute || isCheckEmailRoute) ? null : '/sign-in';
       }
 

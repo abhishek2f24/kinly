@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/premium_widgets.dart';
 import '../../../core/theme.dart';
@@ -286,7 +286,7 @@ class _FamilySnapshotCard extends StatelessWidget {
             ),
           ),
           Icon(
-            PhosphorIconsDuotone.houseLine,
+            PhosphorIconsRegular.houseLine,
             color: Colors.white.withValues(alpha: 0.9),
             size: 44,
           ),

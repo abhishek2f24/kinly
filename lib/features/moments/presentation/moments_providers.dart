@@ -1,19 +1,36 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../family/presentation/family_providers.dart';
+import '../../auth/presentation/auth_providers.dart';
 import '../data/moments_repository.dart';
 import '../domain/moment.dart';
 
+import '../../../core/supabase_client.dart';
+import '../../monetization/presentation/monetization_providers.dart';
+
 final momentsRepositoryProvider = Provider<MomentsRepository>(
-  (ref) => momentsRepository,
+  (ref) => MomentsRepository(supabase, ref),
 );
 
 final momentsStreamProvider = StreamProvider<List<Moment>>((ref) {
-  final membership = ref.watch(myMembershipProvider).valueOrNull;
-  if (membership == null) return const Stream.empty();
-  return ref
-      .watch(momentsRepositoryProvider)
-      .watchMoments(membership.familyId);
+  final useLocally = ref.watch(useLocallyProvider);
+  if (useLocally) {
+    return ref.watch(momentsRepositoryProvider).watchMoments('');
+  }
+
+  final isPremium = ref.watch(isPremiumProvider.select((v) => v.valueOrNull)) ?? false;
+  final membership = ref.watch(myMembershipProvider.select((v) => v.valueOrNull));
+
+  if (isPremium) {
+    if (membership == null) return const Stream.empty();
+    return ref
+        .watch(momentsRepositoryProvider)
+        .watchMoments(membership.familyId);
+  } else {
+    return ref
+        .watch(momentsRepositoryProvider)
+        .watchMoments('');
+  }
 });
 
 /// Every moment whose next occurrence falls on today's calendar date.

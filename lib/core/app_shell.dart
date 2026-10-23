@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../features/calendar/presentation/event_form_dialog.dart';
 import '../features/expenses/presentation/expense_form_dialog.dart';
@@ -86,14 +86,12 @@ class _AppShellState extends ConsumerState<AppShell> {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(20),
             ),
-            onPressed: membership == null
-                ? null
-                : () => showQuickAddSheet(
-                    context,
-                    ref,
-                    familyId: membership.familyId,
-                    members: members,
-                  ),
+            onPressed: () => showQuickAddSheet(
+                  context,
+                  ref,
+                  familyId: membership?.familyId ?? '',
+                  members: members,
+                ),
             child: const Icon(PhosphorIconsBold.plus, color: Colors.white),
           ),
         ),
@@ -134,7 +132,7 @@ Future<void> showQuickAddSheet(
           mainAxisSize: MainAxisSize.min,
           children: [
             _QuickAddTile(
-              icon: PhosphorIconsDuotone.calendarPlus,
+              icon: PhosphorIconsRegular.calendarPlus,
               title: 'Event',
               subtitle: 'Plan something together',
               onTap: () {
@@ -148,7 +146,7 @@ Future<void> showQuickAddSheet(
               },
             ),
             _QuickAddTile(
-              icon: PhosphorIconsDuotone.checkSquare,
+              icon: PhosphorIconsRegular.checkSquare,
               title: 'Task',
               subtitle: 'Capture a chore or reminder',
               onTap: () {
@@ -157,7 +155,7 @@ Future<void> showQuickAddSheet(
               },
             ),
             _QuickAddTile(
-              icon: PhosphorIconsDuotone.shoppingBagOpen,
+              icon: PhosphorIconsRegular.shoppingBagOpen,
               title: 'Shopping item',
               subtitle: 'Add groceries or household needs',
               onTap: () {
@@ -166,7 +164,7 @@ Future<void> showQuickAddSheet(
               },
             ),
             _QuickAddTile(
-              icon: PhosphorIconsDuotone.receipt,
+              icon: PhosphorIconsRegular.receipt,
               title: 'Expense',
               subtitle: 'Track shared spending',
               onTap: () {

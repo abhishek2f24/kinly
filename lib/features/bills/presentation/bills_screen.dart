@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/premium_widgets.dart';
 import '../../../core/theme.dart';
@@ -49,17 +49,15 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
           ),
         ],
       ),
-      floatingActionButton: membership == null
-          ? null
-          : FloatingActionButton.extended(
-              onPressed: () => showBillFormSheet(
-                context,
-                ref,
-                familyId: membership.familyId,
-              ),
-              icon: const Icon(PhosphorIconsRegular.plus),
-              label: const Text('New Bill'),
-            ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => showBillFormSheet(
+          context,
+          ref,
+          familyId: membership?.familyId ?? '',
+        ),
+        icon: const Icon(PhosphorIconsRegular.plus),
+        label: const Text('New Bill'),
+      ),
       child: billsAsync.when(
         data: (allBills) {
           final visible =
@@ -90,16 +88,14 @@ class _BillsScreenState extends ConsumerState<BillsScreen> {
               title: 'No bills yet',
               body: 'Add a bill or EMI and it will show up here.',
               icon: PhosphorIconsRegular.receipt,
-              action: membership == null
-                  ? null
-                  : PremiumActionButton(
-                      label: 'Add Bill',
-                      onPressed: () => showBillFormSheet(
-                        context,
-                        ref,
-                        familyId: membership.familyId,
-                      ),
-                    ),
+              action: PremiumActionButton(
+                label: 'Add Bill',
+                onPressed: () => showBillFormSheet(
+                  context,
+                  ref,
+                  familyId: membership?.familyId ?? '',
+                ),
+              ),
             );
           }
 

@@ -3,7 +3,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/premium_widgets.dart';
@@ -929,7 +929,7 @@ class _QuickActionsRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final actions = <(IconData, String, VoidCallback)>[
       (
-        PhosphorIconsDuotone.calendarPlus,
+        PhosphorIconsRegular.calendarPlus,
         'Event',
         () => showEventFormDialog(
           context,
@@ -939,17 +939,17 @@ class _QuickActionsRow extends ConsumerWidget {
         ),
       ),
       (
-        PhosphorIconsDuotone.checkSquare,
+        PhosphorIconsRegular.checkSquare,
         'Task',
         () => showTaskFormDialog(context, ref, familyId: familyId),
       ),
       (
-        PhosphorIconsDuotone.shoppingBagOpen,
+        PhosphorIconsRegular.shoppingBagOpen,
         'Shopping',
         () => showShoppingFormDialog(context, ref, familyId: familyId),
       ),
       (
-        PhosphorIconsDuotone.receipt,
+        PhosphorIconsRegular.receipt,
         'Expense',
         () => showExpenseFormDialog(
           context,
@@ -959,7 +959,7 @@ class _QuickActionsRow extends ConsumerWidget {
         ),
       ),
       (
-        PhosphorIconsDuotone.userPlus,
+        PhosphorIconsRegular.userPlus,
         'Invite',
         () => context.push('/invite-members'),
       ),

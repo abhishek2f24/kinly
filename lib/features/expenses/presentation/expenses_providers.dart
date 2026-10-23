@@ -1,19 +1,32 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../family/presentation/family_providers.dart';
+import '../../auth/presentation/auth_providers.dart';
 import '../data/expenses_repository.dart';
 import '../domain/expense.dart';
 
+import '../../../core/supabase_client.dart';
+import '../../monetization/presentation/monetization_providers.dart';
+
 final expensesRepositoryProvider = Provider<ExpensesRepository>(
-  (ref) => expensesRepository,
+  (ref) => ExpensesRepository(supabase, ref),
 );
 
 final expensesStreamProvider = StreamProvider<List<Expense>>((ref) {
-  final membership = ref.watch(myMembershipProvider).valueOrNull;
-  if (membership == null) return const Stream.empty();
-  return ref
-      .watch(expensesRepositoryProvider)
-      .watchExpenses(membership.familyId);
+  final useLocally = ref.watch(useLocallyProvider);
+  if (useLocally) {
+    return ref.watch(expensesRepositoryProvider).watchExpenses('');
+  }
+
+  final isPremium = ref.watch(isPremiumProvider.select((v) => v.valueOrNull)) ?? false;
+  final membership = ref.watch(myMembershipProvider.select((v) => v.valueOrNull));
+
+  if (isPremium) {
+    if (membership == null) return const Stream.empty();
+    return ref.watch(expensesRepositoryProvider).watchExpenses(membership.familyId);
+  } else {
+    return ref.watch(expensesRepositoryProvider).watchExpenses('');
+  }
 });
 
 /// Pure function computing net balance per member: amount they've paid on

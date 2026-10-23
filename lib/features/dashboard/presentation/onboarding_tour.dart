@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/premium_widgets.dart';
@@ -33,19 +33,19 @@ class _TourPage {
 
 const _pages = [
   _TourPage(
-    icon: PhosphorIconsDuotone.calendarCheck,
+    icon: PhosphorIconsRegular.calendarCheck,
     title: 'One calendar, whole family',
     body:
         'Everyone sees the same shared calendar, tasks, and shopping lists — updates appear instantly on every family member\'s phone.',
   ),
   _TourPage(
-    icon: PhosphorIconsDuotone.squaresFour,
+    icon: PhosphorIconsRegular.squaresFour,
     title: 'More lives in "More"',
     body:
         'Bills, Moments countdowns, a shared whiteboard, photos, documents, and family chat are all one tap away in the More tab — not just a calendar app.',
   ),
   _TourPage(
-    icon: PhosphorIconsDuotone.userPlus,
+    icon: PhosphorIconsRegular.userPlus,
     title: 'Invite your family',
     body:
         'Share your family\'s invite code from More → Family & Profile so everyone can see and add to the same shared calendar.',

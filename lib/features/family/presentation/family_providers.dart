@@ -11,8 +11,16 @@ final familyRepositoryProvider = Provider<FamilyRepository>(
 /// The current user's membership row, or null if not in a family. Depends on
 /// auth state so it re-fetches on sign-in/out.
 final myMembershipProvider = FutureProvider<FamilyMember?>((ref) async {
-  ref.watch(authStateChangesProvider);
-  return ref.watch(familyRepositoryProvider).getMyMembership();
+  final user = ref.watch(currentUserProvider);
+  if (user == null) return null;
+  try {
+    return await ref
+        .watch(familyRepositoryProvider)
+        .getMyMembership()
+        .timeout(const Duration(seconds: 2));
+  } catch (_) {
+    return null;
+  }
 });
 
 final currentFamilyProvider = FutureProvider<Family?>((ref) async {

@@ -16,14 +16,20 @@ final isAdFreeProvider = FutureProvider<bool>((ref) async {
   final userId = ref.watch(currentUserProvider)?.id;
   if (userId == null) return false;
 
-  final membership = await ref.watch(myMembershipProvider.future);
-  final familyId = membership?.familyId;
-
   try {
+    final membership = await ref
+        .watch(myMembershipProvider.future)
+        .timeout(const Duration(seconds: 2));
+    final familyId = membership?.familyId;
+
     return await ref
         .watch(subscriptionRepositoryProvider)
-        .isAdFree(userId: userId, familyId: familyId);
+        .isAdFree(userId: userId, familyId: familyId)
+        .timeout(const Duration(seconds: 2));
   } catch (_) {
     return false;
   }
 });
+
+final isPremiumProvider = isAdFreeProvider;
+

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../presentation/monetization_providers.dart';
+import '../../auth/presentation/auth_providers.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/premium_widgets.dart';
 import '../../../core/theme.dart';
@@ -13,14 +16,14 @@ import '../data/billing_service.dart';
 /// server-side receipt verification). Until those products exist in Play
 /// Console, this screen falls back to a clear "not available yet" state
 /// instead of a broken purchase button.
-class GoAdFreeScreen extends StatefulWidget {
+class GoAdFreeScreen extends ConsumerStatefulWidget {
   const GoAdFreeScreen({super.key});
 
   @override
-  State<GoAdFreeScreen> createState() => _GoAdFreeScreenState();
+  ConsumerState<GoAdFreeScreen> createState() => _GoAdFreeScreenState();
 }
 
-class _GoAdFreeScreenState extends State<GoAdFreeScreen> {
+class _GoAdFreeScreenState extends ConsumerState<GoAdFreeScreen> {
   bool _loading = true;
   bool _storeAvailable = false;
   Map<String, ProductDetails> _products = {};
@@ -94,9 +97,11 @@ class _GoAdFreeScreenState extends State<GoAdFreeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isPremium = ref.watch(isPremiumProvider).valueOrNull ?? false;
+
     return PremiumScaffold(
       appBar: AppBar(
-        title: const Text('Premium'),
+        title: const Text('Kinly Premium'),
         actions: [
           IconButton(
             tooltip: 'Restore purchases',
@@ -132,65 +137,54 @@ class _GoAdFreeScreenState extends State<GoAdFreeScreen> {
                   const SizedBox(height: 20),
                   _PlanCard(
                     emoji: '🆓',
-                    title: 'FREE',
+                    title: 'FREE — Local with Ads',
                     price: 'Free forever',
                     features: const [
-                      'Calendar, Events, Todos, Bills (core features)',
-                      'Member avatars across app',
-                      'Day & basic calendar views',
-                      'Realtime sync (standard reliability)',
-                      '20 photos & 20 documents per family (15MB each)',
-                      'Ads included',
-                      'Basic activity & collaboration',
+                      'Local calendar, tasks & chores',
+                      'On one device only (no cloud sync)',
+                      'Up to 3 shopping lists',
+                      'Basic expense tracking & split',
+                      'Local bills & EMI reminders (no attachments)',
+                      'Local whiteboard & text-only moments',
+                      'Works fully offline, no account required',
+                      'Advertisements included',
                     ],
-                    buttonLabel: 'Current plan',
-                    onContinue: null,
-                  ),
-                  const SizedBox(height: 16),
-                  _PlanCard(
-                    emoji: '🟡',
-                    title: 'PLUS',
-                    price: _priceFor(BillingService.kPlusMonthlyId, '₹99/month'),
-                    features: const [
-                      'Everything in FREE',
-                      'No ads',
-                      'Unlimited events & todos',
-                      'Unlimited photos & documents storage',
-                      'Improved realtime sync stability',
-                      'Early access to Moments countdown (Dashboard)',
-                      'Early access to Bills/EMI tracker (Dashboard + More)',
-                      'Enhanced family coordination experience',
-                    ],
-                    buttonLabel: _purchaseInFlight
-                        ? 'Processing...'
-                        : 'Upgrade to Plus',
-                    onContinue: (!_storeAvailable || _purchaseInFlight)
+                    buttonLabel: !isPremium ? 'Current plan' : 'Switch to Free (Local)',
+                    onContinue: !isPremium
                         ? null
-                        : () => _buy(BillingService.kPlusMonthlyId),
+                        : () async {
+                            final scaffoldMessenger = ScaffoldMessenger.of(context);
+                            await ref.read(useLocallyProvider.notifier).setUseLocally(true);
+                            scaffoldMessenger.showSnackBar(
+                              const SnackBar(content: Text('Switched to Free Local mode.')),
+                            );
+                          },
                   ),
                   const SizedBox(height: 16),
                   _PlanCard(
-                    emoji: '🔵',
-                    title: 'PREMIUM',
+                    emoji: '👑',
+                    title: 'PREMIUM — Cloud Family',
                     price: _priceFor(
                       BillingService.kPremiumMonthlyId,
                       '₹999/month',
                     ),
                     features: const [
-                      'Everything in PLUS',
-                      'Unlimited events, todos, and usage',
-                      'Premium support',
-                      'Shared whiteboard (Dashboard + full screen)',
-                      'Photo gallery (More)',
-                      'Documents vault (More)',
-                      'Group chat (More)',
-                      'External calendar sync (Google, etc.) — coming soon',
-                      'Highest reliability & performance tier',
+                      'Shared & synced calendar (real-time)',
+                      'Assigned tasks, chores & reward points',
+                      'Unlimited shopping lists & assignments',
+                      'Shared family expenses & member settle-up',
+                      'Shared bills, reminders & attachments storage',
+                      'Cloud family gallery (photo/document uploads)',
+                      'Shared collaborative whiteboard & Group Chat',
+                      'Real-time Supabase sync, backup & phone restore',
+                      'No advertisements, works offline with auto-sync',
                     ],
-                    buttonLabel: _purchaseInFlight
-                        ? 'Processing...'
-                        : 'Upgrade to Premium',
-                    onContinue: (!_storeAvailable || _purchaseInFlight)
+                    buttonLabel: isPremium
+                        ? 'Current plan'
+                        : (_purchaseInFlight
+                            ? 'Processing...'
+                            : 'Upgrade to Premium'),
+                    onContinue: (isPremium || !_storeAvailable || _purchaseInFlight)
                         ? null
                         : () => _buy(BillingService.kPremiumMonthlyId),
                     highlighted: true,

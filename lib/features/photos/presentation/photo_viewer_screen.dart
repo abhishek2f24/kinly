@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
+import '../../family/domain/family_member.dart';
 import '../../family/presentation/family_providers.dart';
 import '../domain/family_photo.dart';
 import 'photos_providers.dart';
@@ -77,7 +78,9 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
   Widget build(BuildContext context) {
     final membership = ref.watch(myMembershipProvider).valueOrNull;
     final photo = widget.photos[_currentIndex];
-    final canDelete = membership != null && membership.id == photo.uploaderId;
+    final canDelete = membership != null &&
+        (membership.id == photo.uploaderId ||
+            membership.role == MemberRole.admin);
 
     return Scaffold(
       backgroundColor: Colors.black,

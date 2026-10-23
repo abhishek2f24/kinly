@@ -2,11 +2,12 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/premium_widgets.dart';
 import '../../../core/theme.dart';
+import '../../family/domain/family_member.dart';
 import '../../family/presentation/family_providers.dart';
 import '../../monetization/presentation/monetization_providers.dart';
 import '../domain/family_document.dart';
@@ -373,8 +374,10 @@ class _DocumentRow extends ConsumerWidget {
         .map((m) => m.displayName)
         .cast<String?>()
         .firstOrNull;
-    final canDelete = document.uploaderId ==
-        (ref.watch(myMembershipProvider).valueOrNull?.id ?? '');
+    final myMembership = ref.watch(myMembershipProvider).valueOrNull;
+    final canDelete = myMembership != null &&
+        (document.uploaderId == myMembership.id ||
+            myMembership.role == MemberRole.admin);
 
     return PremiumListCard(
       padding: EdgeInsets.zero,

@@ -1,25 +1,51 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../family/presentation/family_providers.dart';
+import '../../auth/presentation/auth_providers.dart';
 import '../data/bills_repository.dart';
 import '../domain/bill.dart';
 
+import '../../../core/supabase_client.dart';
+import '../../monetization/presentation/monetization_providers.dart';
+
 final billsRepositoryProvider = Provider<BillsRepository>(
-  (ref) => billsRepository,
+  (ref) => BillsRepository(supabase, ref),
 );
 
 final billsStreamProvider = StreamProvider<List<Bill>>((ref) {
-  final membership = ref.watch(myMembershipProvider).valueOrNull;
-  if (membership == null) return const Stream.empty();
-  return ref.watch(billsRepositoryProvider).watchBills(membership.familyId);
+  final useLocally = ref.watch(useLocallyProvider);
+  if (useLocally) {
+    return ref.watch(billsRepositoryProvider).watchBills('');
+  }
+
+  final isPremium = ref.watch(isPremiumProvider.select((v) => v.valueOrNull)) ?? false;
+  final membership = ref.watch(myMembershipProvider.select((v) => v.valueOrNull));
+
+  if (isPremium) {
+    if (membership == null) return const Stream.empty();
+    return ref.watch(billsRepositoryProvider).watchBills(membership.familyId);
+  } else {
+    return ref.watch(billsRepositoryProvider).watchBills('');
+  }
 });
 
 final billPaymentHistoryProvider = StreamProvider<List<BillPayment>>((ref) {
-  final membership = ref.watch(myMembershipProvider).valueOrNull;
-  if (membership == null) return const Stream.empty();
-  return ref
-      .watch(billsRepositoryProvider)
-      .watchPaymentHistory(membership.familyId);
+  final useLocally = ref.watch(useLocallyProvider);
+  if (useLocally) {
+    return ref.watch(billsRepositoryProvider).watchPaymentHistory('');
+  }
+
+  final isPremium = ref.watch(isPremiumProvider.select((v) => v.valueOrNull)) ?? false;
+  final membership = ref.watch(myMembershipProvider.select((v) => v.valueOrNull));
+
+  if (isPremium) {
+    if (membership == null) return const Stream.empty();
+    return ref
+        .watch(billsRepositoryProvider)
+        .watchPaymentHistory(membership.familyId);
+  } else {
+    return ref.watch(billsRepositoryProvider).watchPaymentHistory('');
+  }
 });
 
 /// The 1-2 soonest upcoming bills by due date, across all bills visible to

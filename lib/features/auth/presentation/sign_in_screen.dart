@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../../../core/auth_error.dart';
 import '../../../core/premium_widgets.dart';
@@ -227,6 +227,19 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                       PremiumActionButton(
                         label: _isLoading ? 'Signing in...' : 'Sign In',
                         onPressed: _isLoading ? null : _submit,
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton(
+                        onPressed: () async {
+                          await ref.read(useLocallyProvider.notifier).setUseLocally(true);
+                          if (context.mounted) {
+                            context.go('/calendar');
+                          }
+                        },
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size.fromHeight(50),
+                        ),
+                        child: const Text('Continue as Guest (Use Locally)'),
                       ),
                       const SizedBox(height: 14),
                       Center(
